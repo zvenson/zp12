@@ -1,7 +1,7 @@
 <p align="center"><a href="https://zp12.designburgapps.com/"><img src="web/img/zp12-logo.svg" width="560" alt="zp12 sampling drums"></a></p>
 
 <p align="center">
-  <a href="https://zp12.designburgapps.com/install/"><img src="https://img.shields.io/badge/firmware-2.5-c82e32" alt="firmware 2.5"></a>
+  <a href="https://zp12.designburgapps.com/install/"><img src="https://img.shields.io/badge/firmware-3.0-c82e32" alt="firmware 3.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-263e70" alt="GPL-3.0"></a>
   <img src="https://img.shields.io/badge/device-M--VAVE%20FM--1-1e3060" alt="M-VAVE FM-1">
   <img src="https://img.shields.io/badge/install-Chrome%20%2F%20Edge%2C%20USB-56627e" alt="Chrome / Edge over USB">
@@ -9,7 +9,7 @@
 
 <p align="center">
   <b><a href="https://zp12.designburgapps.com/">Website</a></b> ·
-  <b><a href="https://zp12.designburgapps.com/install/">Install 2.5</a></b> ·
+  <b><a href="https://zp12.designburgapps.com/install/">Install 3.0</a></b> ·
   <a href="https://zp12.designburgapps.com/editor/">Sample editor (sample + drop)</a> ·
   <a href="https://zp12.designburgapps.com/backup/">Backup</a> ·
   <a href="https://zp12.designburgapps.com/#cheatsheet">Cheat sheet</a> (<a href="https://zp12.designburgapps.com/zp12-cheat-sheet.pdf">PDF</a>) ·
@@ -32,7 +32,7 @@ A 12-bit sampling drum machine for the **M-VAVE FM-1**: 32 sounds at 26.04 kHz (
 without interpolation, eight output channels with their filters, a panel-style screen. Inspired by the
 12-bit samplers of the 80s; their names are trademarks of their owners, no affiliation.
 
-> **Status: 2.5** (2026-10-24). Install: **https://zp12.designburgapps.com/install/** · Sample editor (now with
+> **Status: 3.0** (2026-11-27, in test). Install: **https://zp12.designburgapps.com/install/** · Sample editor (now with
 > sampling in the browser): **https://zp12.designburgapps.com/editor/** · Backup: **https://zp12.designburgapps.com/backup/** ·
 > Cheat sheet: **https://zp12.designburgapps.com/#cheatsheet** ([PDF](https://zp12.designburgapps.com/zp12-cheat-sheet.pdf)).
 >
@@ -40,6 +40,21 @@ without interpolation, eight output channels with their filters, a panel-style s
 > scratches), eleven loops on the black keys, the sequencer (loops of 1–32 bars or AUTO, song, real-time recording with count-in and AUTO CORRECT, step editing, swing, erase, tap tempo), sloopDX's
 > chorus, delay and reverb, saved in flash (0xC4000.., a room sloopDX leaves free; stock SLOOP keeps its own samples there: back them up first), own samples from the web editor.
 > Plan: [CONCEPT.md](CONCEPT.md), open work: [TODO.md](TODO.md).
+
+## New in 3.0
+
+- **Much longer samples**: the factory kit is no longer inside the firmware but in the sample room (flash
+  0x1B000–0x93000, where the app used to carry it). Delete the factory samples you do not need and their room is
+  yours: in the editor (the factory kit's list: play, delete, delete all) or on the FM-1 (EDIT → WAVE → DELETE on a
+  factory sound, turn twice). With all of them gone about **15 s** at 26 kHz (19 s with sloopDX's bank room), one
+  sample up to 12.6 s. Pads that played a deleted factory sample are silent until it is back: **Restore the factory
+  kit** in the editor (own samples in its place are deleted then). The kit is there after every normal install.
+- **13K, the half rate** (SAMPLE → RATE on the FM-1, 13.02 kHz in the editor): twice the time in the same room, the
+  top end gone above 6.5 kHz, darker and grittier. Unlike ×2 the pad plays it at TUNE 0.
+- **Updates keep your samples**: the update writes the factory kit only where none of your samples lies. From 2.5.x
+  nothing changes for your samples, pads and loops. **Going to another firmware** (sloopDX, SLOOP, an older zp12)
+  writes over the sample room: back up first (the backup page now includes it).
+- The browser simulator builds again (since 2.4.3 it took the real UART registers).
 
 ## New in 2.5
 
@@ -132,7 +147,7 @@ switching it on (USB rescue).
 | ARP | MULTI PITCH: the last sound over all 27 keys (F4 as tuned) |
 | SELECT · ALGORITHM · PRESETS | tempo · the sound to edit · the sample of the last pad (one sample on many pads, each tuned its own way) |
 | USB MIDI | notes 36–67 play pads A1–D8; Program Change 0–15 picks loop 1–16 (as a black key: at the loop's end) |
-| Own samples | https://zp12.designburgapps.com/editor/: sample (mic, interface, line-in, threshold start) or drop a WAV, trim, 26 / 27.5 kHz, 45→33, hear it as the FM-1 plays it, onto a pad (2.5 s free, 6.3 s with sloopDX's bank room; 1.4+) |
+| Own samples | https://zp12.designburgapps.com/editor/: sample (mic, interface, line-in, threshold start) or drop a WAV, trim, 26 / 27.5 kHz, 45→33, hear it as the FM-1 plays it, onto a pad (2.5 s free beside the factory kit, 6.3 s with sloopDX's bank room; 3.0: delete factory samples for up to ~15 s / 19 s, twice that at 13 kHz; 1.4+) |
 | Backup | https://zp12.designburgapps.com/backup/: loops, sounds, songs, samples and sloopDX's DX7 banks in one file, and back (Chrome / Edge, 1.3+) |
 
 ## Sound

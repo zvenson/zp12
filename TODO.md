@@ -10,6 +10,10 @@
 - Updates keep own samples in the area (firmware/loader/ldr_keep.c); from 2.5.x nothing changes for the samples in the
   2.x rooms. Another firmware installed in between (sloopDX) writes over the area: those samples are gone (their CRC),
   the next zp12 install puts the kit back. A 2.x editor's directory (no trailer): factory deletions forgotten.
+- 3.0 (Sven, 27.11.): version 3.0 (FM-1_970), the ~3 KB app room accepted, DELETE on a factory sound on the device
+  too (sp_sampler.c smp_delete_pad: its kdel bit; restore stays in the editor). Docs: README, landing, cheat sheet
+  (+ PDF), the install page's note (other firmwares write over the sample room); docs/install's package stays 2.5.2.
+  Test package: ~/sloopDX/zp12-3.0-test/zp12-3.0.fwsc + TEST.md.
 - To do on the device: see the list in the branch's report (plain window from 0x1B000 on both flash chips, the update
   from 2.5.2 keeping samples, an update keeping a sample in the area, the start time with the CRC checks, a 13K take,
   long takes' erase, sloopDX in between, the backup page with the area, restore from the editor). Then: the version

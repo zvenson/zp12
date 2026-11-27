@@ -179,7 +179,7 @@ static void page_cols(char lab[4][8], char val[4][12])   /* (val: an own sample'
         COL(1, "COPY>", pad_label(val[1], ui.copy_pad));
         COL(2, "COPY", cat(val[2], ui.arm == PG_WAVE + 1u ? "AGAIN" : "-->"));
 #if FELUCCA_UAI
-        COL(3, "DELETE", cat(val[3], s->wave < KIT_NWAVE ? "--" : ui.arm == PG_WAVE + 2u ? "AGAIN" : "-->"));
+        COL(3, "DELETE", cat(val[3], s->wave >= KIT_NWAVE + SP_NUSER || !sp_wave[s->wave].n ? "--" : ui.arm == PG_WAVE + 2u ? "AGAIN" : "-->"));
 #endif
         break;
     case PG_SOUND:
@@ -829,7 +829,8 @@ static void knob(uint32_t n, int32_t d)
             wave_step(one);
         if (n == 1u) ui.copy_pad = (uint8_t)((ui.copy_pad + SP_NSOUND + (one > 0 ? 1u : SP_NSOUND - 1u)) % SP_NSOUND);
 #if FELUCCA_UAI
-        if (n == 3u && d > 0 && s->wave >= KIT_NWAVE && again(PG_WAVE + 2u))   /* the pad's own sample deleted (turn twice) */
+        if (n == 3u && d > 0 && s->wave < KIT_NWAVE + SP_NUSER && sp_wave[s->wave].n && again(PG_WAVE + 2u))   /* the pad's sample
+                                                 * deleted (turn twice): an own one, or (3.0) a factory one */
             smp_delete_pad(ui.sel);
 #endif
         if (n == 2u && d > 0 && again(PG_WAVE + 1u) && ui.copy_pad != ui.sel) {

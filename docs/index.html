@@ -242,7 +242,8 @@
   <p class="caption">All from free sources: VSCO-2 CE, VCSL, Sonic Pi (CC0); the Wurlitzer E-piano by Greg Sullivan (CC BY 3.0). No sound from a commercial record or another company's machine.</p>
   <h3 style="margin-top:36px">Sample your own, right in the browser</h3>
   <p class="intro">New in 2.1: a pad's channel is its position, in every bank, as on the SP-1200: fader 3, mute 3 and solo 3 are always the pads on position 3, and they cut each other; pads 1–2 have the filter. Holding GLO, the keys 1–8 light while their channel is heard. A 2.0 save moves with it: loops and pads sound as before. New in 2.2: a DAW switches the loops by MIDI Program Change (0–15 = loop 1–16, at the loop's end). New in 2.3: FX held + OCT− / OCT+ throws every pad into the reverb or the echo while held (after SLOOP 2.6). New in 2.4: CHOP groups 1–8 (EDIT → OUT, KNOB 1): the pads of a group cut each other wherever they are, so chops on A1–A8 play as one voice; hold pads while turning and they all join. The editor's Chop to pads sets it for you.</p>
-  <p class="intro"><b>New in 2.5: sampling on the FM-1 itself.</b> Over USB it is your computer's (or phone's) speaker: play anything into it, tap LFO, press REC. It erases its room, waits for the sound if you like (THRESH), takes it at 26 or 27.5 kHz in 12 bit and puts it on the selected pad, as SMP01. Again on the same pad: the new take replaces it. EDIT → WAVE → DELETE frees the room.</p>
+  <p class="intro"><b>New in 3.0: much longer samples.</b> The factory kit no longer sits inside the firmware but in the sample room: delete the factory samples you do not need (in the <a href="editor/">sample editor</a>, or EDIT → WAVE → DELETE on the FM-1) and their room is yours, up to about <b>15 s</b> at 26 kHz, 19 s with sloopDX's bank room. And <b>13K</b>, the half rate (SAMPLE page and editor): twice the time, the top end gone above 6.5 kHz, darker and grittier. Updates keep your samples where they are; the editor puts the factory kit back whenever you want it.</p>
+  <p class="intro"><b>New in 2.5: sampling on the FM-1 itself.</b> Over USB it is your computer's (or phone's) speaker: play anything into it, tap LFO, press REC. It erases its room, waits for the sound if you like (THRESH), takes it at 26, 27.5, 20 or 13 kHz (3.0) in 12 bit and puts it on the selected pad, as SMP01. Again on the same pad: the new take replaces it. EDIT → WAVE → DELETE frees the room.</p>
   <p class="intro">New in 2.0: the <a href="editor/">sample editor</a> samples from a microphone, an audio interface or the line-in (on a phone its microphone). Set the threshold, make the sound: it starts by itself, as on the old samplers, and stops when you click or the FM-1's room is full. Trim it, hear it as the FM-1 plays it, put it on a pad.</p>
   <a href="editor/"><img src="img/sampling.png" alt="The zp12 sample editor: sampling from the microphone, the level meter, the threshold, the room left, the take trimmed" width="1044" height="930" loading="lazy" style="width:100%;max-width:880px;height:auto;margin:0 auto;border-radius:14px;display:block;box-shadow:0 24px 60px rgba(0,0,0,0.25)"></a>
 </div></section>
@@ -258,7 +259,7 @@
       <tr><td>Sequencer</td><td>96 ticks a quarter, 16 loops of 1–32 bars, 512 hits each, 4 songs</td></tr>
       <tr><td>Effects</td><td>stereo chorus, tempo delay, FDN reverb with pre-delay (from sloopDX), a drive per pad</td></tr>
       <tr><td>Memory</td><td>everything saved in 0xC4000–0xD7FFF, two copies; sloopDX's data untouched</td></tr>
-      <tr><td>Own samples</td><td>the <a href="editor/">sample editor</a> in the browser: sample from a microphone, an audio interface or the line-in (a threshold starts it, as on the old samplers), or drop a WAV; trim it, hear it as the FM-1 plays it (converted to 12 bit bit for bit as the device's own code does), put it on a pad. 2.5 s free, 6.3 s with sloopDX's bank room. Or sample on the FM-1 itself (2.5): it is the computer's speaker over USB, LFO → REC.</td></tr>
+      <tr><td>Own samples</td><td>the <a href="editor/">sample editor</a> in the browser: sample from a microphone, an audio interface or the line-in (a threshold starts it, as on the old samplers), or drop a WAV; trim it, hear it as the FM-1 plays it (converted to 12 bit bit for bit as the device's own code does), put it on a pad. 2.5 s free beside the factory kit, 6.3 s with sloopDX's bank room; delete factory samples (3.0) for up to about 15 s (19 s), twice that at 13 kHz. Or sample on the FM-1 itself (2.5): it is the computer's speaker over USB, LFO → REC.</td></tr>
     </table>
   </div>
   <div class="screens">
@@ -325,7 +326,7 @@
 
   <div class="box" style="margin-top:6px"><h2>Pages · KNOB 1 · 2 · 3 · 4</h2><div class="in">
     <table>
-      <tr><td><span class="k">EDIT</span> WAVE</td><td>the pad's sample · COPY> pad · COPY (turn twice) · DELETE its own sample (turn twice)</td></tr>
+      <tr><td><span class="k">EDIT</span> WAVE</td><td>the pad's sample · COPY> pad · COPY (turn twice) · DELETE its sample (turn twice; 3.0: a factory one too, its room yours, the editor restores it)</td></tr>
       <tr><td>SOUND</td><td>TUNE (semitones) · FINE · DECAY · LEVEL</td></tr>
       <tr><td>TRUNC</td><td>START · END · DIR (fwd / rev) · SPEED (45 / 33)</td></tr>
       <tr><td>OUT</td><td>CHOP group (--, 1–8: its pads cut each other, wherever they are; hold pads while turning: they all join; the label shows the channel = the pad's position) · PAN · CUT · RESO (only pads 1–2 filter: on 3–8 they show --)</td></tr>
@@ -337,7 +338,7 @@
       <tr><td><span class="k">SEQ</span> LOOP</td><td>LOOP · BARS (AUTO, 1–32) · QUANT (AUTO CORRECT) · SWING 50–71 %</td></tr>
       <tr><td>LOOP TOOLS</td><td>CLEAR (turn twice) · COPY> loop · COPY (turn twice)</td></tr>
       <tr><td>SONG</td><td>STEP · SEG (its loop) · REPEAT (0: the song ends here) · SONG OFF / 1–4 (stopped)</td></tr>
-      <tr><td><span class="k">GLO</span> SETUP</td><td>TEMPO · BACK · – · RESET (<b>factory: all loops gone</b>, turn twice); tap: <b>CLICK</b>: CLICK · <b>COUNT</b> · <b>DUB</b> (NOW / BAR); tap: OUTPUT: SMOOTH; tap: <b>SAMPLE</b>: RATE · TIME · THRESH · MON</td></tr>
+      <tr><td><span class="k">GLO</span> SETUP</td><td>TEMPO · BACK · – · RESET (<b>factory: all loops gone</b>, turn twice); tap: <b>CLICK</b>: CLICK · <b>COUNT</b> · <b>DUB</b> (NOW / BAR); tap: OUTPUT: SMOOTH; tap: <b>SAMPLE</b>: RATE (26K 27K 20K 13K) · TIME · THRESH · MON</td></tr>
     </table>
   </div></div>
 </div>
@@ -425,9 +426,9 @@
     <ol>
       <li>On the computer (or a phone with USB-C) choose <b>zp12 FM-1</b> as the sound output (Linux may call it "pid.codes Test PID"), volume up, play the sound.</li>
       <li>Hit the pad it should go on. <span class="k">LFO</span> tapped: <b>SAMPLE</b>, the meter moves.</li>
-      <li>RATE · TIME · THRESH (OFF: at once) · MON (hear it). <span class="k red">REC</span>: ERASE %, then REC; REC again or TIME ends it.</li>
+      <li>RATE (13K: the half rate, twice the time, darker) · TIME · THRESH (OFF: at once) · MON (hear it). <span class="k red">REC</span>: ERASE %, then REC; REC again or TIME ends it.</li>
     </ol>
-    <p class="dim" style="margin:3px 0 0">On the pad as SMP01–24; again on that pad: replaced. EDIT → WAVE → DELETE frees it. Room ~1.8 s at 26 kHz (more with the bank room, the editor allows it).</p>
+    <p class="dim" style="margin:3px 0 0">On the pad as SMP01–24; again on that pad: replaced. EDIT → WAVE → DELETE frees it. Room ~1.8 s at 26 kHz beside the factory kit; 3.0: delete factory samples for up to ~15 s (19 s with the bank room), twice that at 13K.</p>
   </div></div>
 </div>
 
@@ -520,10 +521,10 @@
 <section id="faq"><div class="wrap">
   <h2>Questions</h2>
   <details><summary>Can I sample with the FM-1?</summary><p>Yes, since 2.5: over USB the FM-1 is your computer's or phone's speaker. Choose it as the output, play the sound, tap LFO on the FM-1 and press REC; the take lands on the selected pad. It has no analog input. Or the <a href="editor/">sample editor</a> samples for it: choose a microphone, an audio interface or the line-in (on a phone its microphone), set the threshold, play the sound, and it starts by itself. It stops when you click or when the FM-1's free room is full. Then trim it, hear it as the FM-1 plays it and put it on a pad. Or drop a WAV.</p></details>
-  <details><summary>How much sample time is there?</summary><p>For your own samples: 96 KB, about <b>2.5 s</b> at 26 kHz and 12 bit, or about <b>5 s</b> stored at ×2 (half speed, played an octave down: the old samplers' trick, and much of their sound). Give the editor sloopDX's DX7 bank room as well (it saves the banks to a file first) and it is about <b>6.3 s</b>, 12.6 s at ×2. Up to 24 own samples, on top of the factory kit. Short and punchy is the idea.</p></details>
+  <details><summary>How much sample time is there?</summary><p>For your own samples: 96 KB, about <b>2.5 s</b> at 26 kHz and 12 bit, or about <b>5 s</b> stored at ×2 (half speed, played an octave down: the old samplers' trick, and much of their sound). Give the editor sloopDX's DX7 bank room as well (it saves the banks to a file first) and it is about <b>6.3 s</b>, 12.6 s at ×2. Up to 24 own samples, on top of the factory kit. <b>3.0:</b> the factory kit shares the room: delete the factory samples you do not need (the editor, or EDIT → WAVE → DELETE) and it grows to about <b>15 s</b> at 26 kHz (19 s with the bank room); at 13K, the half rate, twice that. The editor restores the kit. Short and punchy is still the idea.</p></details>
   <details><summary>How many patterns and songs?</summary><p><b>16 loops</b> of 1 to 32 bars (or AUTO: the first take sets the length), 512 hits each; loops 1 to 11 on the black keys, switched at the loop's end. <b>4 songs</b>, each a chain of loops with repeats. All of it saves by itself when you stop.</p></details>
   <details><summary>Does it replace sloopDX?</summary><p>While it is installed, yes; your sloopDX projects, DX7 banks and kit stay in their own part of the flash, and the sloopDX installer puts sloopDX back.</p></details>
-  <details><summary>What does it write to the flash?</summary><p>Only the areas meant for data: its saves, your own samples and the update's staging; never the app, the Bluetooth data or the MAC, and every write is range-checked. sloopDX's projects, presets, banks and kit stay untouched (the banks only hold samples if you tick that in the editor, after it saved them to a file). <b>If you used SLOOP with your own samples, back them up first:</b> zp12 saves where SLOOP keeps them.</p></details>
+  <details><summary>What does it write to the flash?</summary><p>Only the areas meant for data: its saves, your own samples and the update's staging; never the app, the Bluetooth data or the MAC, and every write is range-checked. sloopDX's projects, presets, banks and kit stay untouched (the banks only hold samples if you tick that in the editor, after it saved them to a file). <b>If you used SLOOP with your own samples, back them up first:</b> zp12 saves where SLOOP keeps them. <b>Going from zp12 3.0 to another firmware</b> (sloopDX, SLOOP, an older zp12): its update writes over zp12's sample room, so back up your samples first on the <a href="backup/">backup</a> page.</p></details>
   <details><summary>Is it a copy of a vintage sampler?</summary><p>No. It is inspired by how the 12-bit samplers of the 80s sound and work; it ships none of their sounds, code or names. Those names are trademarks of their owners.</p></details>
   <details><summary>Where are the chords?</summary><p>White key 8 (A8) is a piano chord; press OCT+ (the LEDs C and D light), then white key 8 again: C8, the E-piano chord. ARP plays it over all keys.</p></details>
   <details><summary>How do I start over?</summary><p>GLO, KNOB 4 (RESET) twice to the right: sounds, mix, effects, loops and songs as new.</p></details>

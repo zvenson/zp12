@@ -77,7 +77,8 @@ def main(sloopdx, pkg, version, video=None):
     h = h.replace("Back to sloopDX any time with its installer.</p>",
                   "Back to sloopDX any time with its installer.</p>\n    <p class=\"small\"><b>Coming from SLOOP with your own samples?</b> "
                   "zp12 saves where SLOOP keeps them: back them up first. zp12 writes only to the flash areas meant for data, "
-                  "never to the app, the Bluetooth data or the MAC; sloopDX's projects, banks and kit stay where they are.</p>", 1)
+                  "never to the app, the Bluetooth data or the MAC; sloopDX's projects, banks and kit stay where they are.</p>"
+                  + '\n    <p class="small"><b>Going from zp12 3.0 to another firmware?</b> sloopDX, SLOOP or an older zp12 write their update over zp12\'s sample room, where 3.0 keeps the factory kit and the samples you put in its place: back up your samples first on the <a href="../backup/">backup</a> page. Updates of zp12 itself keep them.</p>', 1)   # (3.0: other firmwares' loaders write over the sample room)
     h = put_nav(h, "Install", extra='\n  <button class="lang" id="lang" hidden></button>')   # (the installer's script wants #lang)
     (inst / "index.html").write_text(h, encoding="utf-8")
     for f in ("cheatsheet.html", "zp12-cheat-sheet.pdf", "favicon.svg", "zp12-beat.mp4"):

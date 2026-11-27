@@ -182,12 +182,25 @@ static int smp_dir_put(uint32_t slot, const zu_slot_t *z, uint32_t crc)
 }
 
 /* EDIT > WAVE > DELETE: the pad's own sample gone from the directory (its room free again); the pads that played
- * it get their factory sound back */
+ * it get their factory sound back. 3.0 (27.11.2026): on a factory sample, that one deleted (see above) */
 static void smp_delete_pad(uint32_t pad)
 {
     uint32_t w = sp_sound[pad % SP_NSOUND].wave, k;
     char m[24], *p;
     if (smp.state != SM_IDLE) return;
+    if (w < KIT_NWAVE && !zu_kit[w]) {           /* 3.0: a factory sample: deleted (its kdel bit), its room free for own
+                                                  * samples; its pads keep it, silent (the editor restores the kit) */
+        static zu_dir_t d;
+        if (zu_dir.magic == ZU_MAGIC) d = zu_dir;
+        else memset(&d, 0, sizeof d);
+        d.kdel |= 1u << w;
+        p = cat(m, KIT_WAVE[w].name);
+        if (zu_write(&d)) { ui_say("DIR ERROR"); return; }
+        zu_load();                               /* (its voices stop there) */
+        cat(p, " DELETED");
+        ui_say(m);
+        return;
+    }
     if (w < KIT_NWAVE || w >= KIT_NWAVE + SP_NUSER || zu_dir.magic != ZU_MAGIC || !zu_dir.s[w - KIT_NWAVE].off) {
         ui_say("NOT AN OWN SAMPLE");
         return;

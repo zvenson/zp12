@@ -108,6 +108,9 @@ int main(void)
     memset(flash, 0xFF, sizeof flash);
     for (i = 0; i < KIT_NWAVE; i++) {
         uint32_t k;
+        static char nm[KIT_NWAVE][4];
+        nm[i][0] = 'W'; nm[i][1] = (char)('0' + i / 10u); nm[i][2] = (char)('0' + i % 10u);
+        KIT_WAVE[i].name = nm[i];
         KIT_WAVE[i].off = i * KIT_TEST_BYTES;
         KIT_WAVE[i].n = KIT_TEST_BYTES / 3u * 2u;
         for (k = 0; k < KIT_TEST_BYTES; k++) flash[ZK_LO + i * KIT_TEST_BYTES + k] = (uint8_t)(k * 7u + i);
@@ -245,8 +248,15 @@ int main(void)
         check(!zu_dir.s[1].off && zu_dir.gen == gen + 1u && sp_sound[2].wave == 7u && !strcmp(said, "SMP02 DELETED"),
               "DELETE on A03: SMP02 out of the directory, A03 its factory sound again");
         check(smp_room_samples() > before, "... and its room free for the next take");
-        smp_delete_pad(0);
-        check(!strcmp(said, "NOT AN OWN SAMPLE"), "DELETE on a kit sound: refused");
+        {   /* 3.0: DELETE on a factory sound: that wave deleted (its kdel bit), the pad keeps it, silent */
+            uint32_t g = zu_dir.gen, r0 = smp_room_samples();
+            smp_delete_pad(0);
+            check(!strcmp(said, "W00 DELETED") && zu_dir.gen == g + 1u && zu_dir.kdel == 1u && zu_trail_ok(&zu_dir) && zu_kit[0] == 1u &&
+                  !sp_wave[0].n && sp_sound[0].wave == 0u, "DELETE on a factory sound: deleted (kdel bit 0), silent, the pad keeps it");
+            check(smp_room_samples() == r0, "... its 6 sectors free (not the largest run yet)");
+            smp_delete_pad(0);
+            check(!strcmp(said, "NOT AN OWN SAMPLE") && zu_dir.gen == g + 1u, "DELETE on it again: nothing (it is deleted already)");
+        }
     }
     /* 27.11.2026: factory waves deleted (the editor): their sectors are room; a take at 13K (the half rate) goes there */
     {
