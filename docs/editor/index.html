@@ -144,6 +144,15 @@
     <p id="memtxt">Connect to see your samples.</p>
     <div class="mem" id="mem"></div>
     <table><thead><tr><th>Name</th><th>Length</th><th>Rate</th><th></th></tr></thead><tbody id="list"></tbody></table>
+    <div id="kit" style="display:none;margin-top:22px">
+      <p><b>The factory kit</b> (zp12 3.0): its 27 samples lie where your own ones go. Delete the ones you do not need and
+         their room is yours: without any of them about <b>15 s</b> at 26 kHz (30 s at 13 kHz), 19 s with sloopDX's bank room.
+         Pads that play a deleted one fall silent; <b>Restore the factory kit</b> brings them all back (own samples in their
+         place are deleted then). Updates keep your samples where they are.</p>
+      <table><thead><tr><th>Name</th><th>Length</th><th>On the FM-1</th><th></th></tr></thead><tbody id="kitlist"></tbody></table>
+      <div class="row" style="margin-top:14px"><button class="ghost small" id="kitdel">Delete all factory samples</button>
+        <button class="ghost small" id="kitres">Restore the factory kit</button></div>
+    </div>
     <div class="row" style="margin-top:18px">
       <label class="chk" style="display:flex;gap:10px;align-items:center;color:var(--txt)"><input type="checkbox" id="banks" disabled>
         Use sloopDX's DX7 bank room too: about 3.8 s more</label>
@@ -211,7 +220,7 @@
       <div class="opts">
         <label>Names (6 letters + number)<input type="text" id="c-name" maxlength="6"></label>
         <label>Onto the pads from<select id="c-pad"></select></label>
-        <label>Rate<select id="c-rate"><option value="26040">26.04 kHz (the SP-1200)</option><option value="27500">27.5 kHz (the SP-12)</option></select></label>
+        <label>Rate<select id="c-rate"><option value="26040">26.04 kHz (the SP-1200)</option><option value="27500">27.5 kHz (the SP-12)</option><option value="13020">13.02 kHz: half, twice the time, darker</option></select></label>
         <label>Stored at<select id="c-speed"><option value="0">1×, as it is</option><option value="1">45 → 33</option><option value="2">×2: an octave down on the pad</option><option value="3">×2.7: both</option></select></label>
         <label>Cut each other<select id="c-chop"><option value="1">yes: CHOP group 1</option><option value="2">yes: CHOP group 2</option><option value="3">yes: CHOP group 3</option><option value="4">yes: CHOP group 4</option><option value="5">yes: CHOP group 5</option><option value="6">yes: CHOP group 6</option><option value="7">yes: CHOP group 7</option><option value="8">yes: CHOP group 8</option><option value="0">no (only on one channel, A1 and B1)</option></select></label>
         <label>Level<select id="c-norm"><option value="1">all together (the loudest at full)</option><option value="2">each chop at full</option><option value="0">as it is</option></select></label>
@@ -232,7 +241,7 @@
       <p style="font-size:13.5px">Drag the left or right part of the picture to set where it starts and ends.</p>
       <div class="opts">
         <label>Name (8 letters)<input type="text" id="name" maxlength="8"></label>
-        <label>Rate<select id="rate"><option value="26040">26.04 kHz (the SP-1200)</option><option value="27500">27.5 kHz (the SP-12)</option></select></label>
+        <label>Rate<select id="rate"><option value="26040">26.04 kHz (the SP-1200)</option><option value="27500">27.5 kHz (the SP-12)</option><option value="13020">13.02 kHz: half, twice the time, darker</option></select></label>
         <label>Stored at<select id="speed"><option value="0">1×, as it is</option><option value="1">45 → 33: a third more time, grainier</option><option value="2">×2: twice the time, an octave down on the pad</option><option value="3">×2.7: both (the most time, the most grit)</option></select></label>
         <label class="chk"><input type="checkbox" id="norm" checked> Normalise</label>
         <label>Then put it on<select id="pad"><option value="-1">no pad</option></select></label>
@@ -253,7 +262,10 @@
     <p>• Sampling here: the browser asks once for the microphone; pick the input (an interface, the line-in) after that.
        Echo cancelling, noise suppression and automatic gain are switched off, so it sounds as it comes in. Turn the source up
        until the meter nearly reaches the right end; Normalise does the rest.</p>
-    <p>• Room: 96 KB free = about <b>2.5 s</b> at 26 kHz, 3.4 s at 45 → 33, <b>5 s</b> at ×2, 6.8 s at ×2.7 (with sloopDX's bank room 2.5 times that). Up to 24 samples.</p>
+    <p>• Room: 96 KB free = about <b>2.5 s</b> at 26 kHz, 3.4 s at 45 → 33, <b>5 s</b> at ×2 or at 13 kHz, 6.8 s at ×2.7 (with sloopDX's bank room 2.5 times that). Up to 24 samples.
+       zp12 3.0: delete factory samples for more, up to about 15 s at 26 kHz (19 s with the bank room).</p>
+    <p>• <b>13 kHz</b>, the half rate: twice the time in the same room, the top end gone above 6.5 kHz: darker and grittier, a long
+       loop or a pad sound in the SP-1200's spirit. Unlike ×2 the pad plays it at TUNE 0, with the whole tuning range.</p>
     <p>• <b>Stored fast, played slow</b> is the old samplers' trick and much of their sound: at ×2 the sample takes half the room, the pad plays it an octave down (TUNE −12, set for you), with half the bandwidth and twice the grit. Breaks and chords love it; a hat not so much.</p>
     <p>• <b>Chop to pads</b>: load or sample a loop, then <b>Chop to pads</b>. Tap along (space), find the hits, or cut it in equal
        parts or on a tempo grid; drag the markers, leave chops out, shorten them. Every chop goes onto its own pad, from the
@@ -296,7 +308,7 @@ function refresh() {
   $("connect").disabled = busy;
   $("upload").disabled = !on || !enc;
   $("banks").disabled = !on || (dir && dir.flags & 1);
-  document.querySelectorAll("#list button, #pads select").forEach((b) => { b.disabled = !on; });
+  document.querySelectorAll("#list button, #kitlist button, #kit .row button, #pads select").forEach((b) => { b.disabled = !on; });
   if (src && mode === "chop") chopRender();
 }
 function showDir() {
@@ -317,18 +329,60 @@ function showDir() {
     tb.append(tr);
   });
   if (!tb.children.length) tb.innerHTML = '<tr><td colspan="4" class="empty">No own samples yet.</td></tr>';
+  showKit();
   const usedB = r.total - r.free;
   $("mem").innerHTML = `<i style="width:${(100 * usedB / r.total).toFixed(1)}%"></i>`;
   $("memtxt").innerHTML = `<b>${dir.slots.filter(Boolean).length}</b> of 24 places · <b>${Math.round(usedB / 1024)}</b> of ${Math.round(r.total / 1024)} KB used · ` +
-    `the longest still fits: <b>${(r.longest / 26040).toFixed(2)} s</b> at 26 kHz, <b>${(r.longest / 26040 * 2).toFixed(2)} s</b> at ×2, <b>${(r.longest / 26040 * 2 * 45 / 33).toFixed(2)} s</b> at ×2.7`;
+    `the longest still fits: <b>${(r.longest / 26040).toFixed(2)} s</b> at 26 kHz, <b>${(r.longest / 26040 * 2).toFixed(2)} s</b> at 13 kHz or ×2, <b>${(r.longest / 26040 * 2 * 45 / 33).toFixed(2)} s</b> at ×2.7`;
   $("banks").checked = useB;
   refresh(); info(); showRoom();
 }
+// the factory kit in the sample area (zp12 3.0, protocol 6): each wave there, deleted (its room free) or gone (an own
+// sample written over it, another firmware in between); delete one, all, or the whole kit back
+const KIT_STATE = ["there", "deleted", "gone"];
+let kitBlob = null;
+function showKit() {
+  const k = dir && dir.kit, tb = $("kitlist");
+  $("kit").style.display = k ? "block" : "none";
+  tb.innerHTML = "";
+  if (!k) return;
+  k.waves.forEach((w, i) => {
+    const tr = document.createElement("tr"), name = pads?.kit?.[i] || `KIT ${i + 1}`;
+    tr.innerHTML = `<td class="n">${name}</td><td>${(w.n / 26040).toFixed(2)} s</td><td>${KIT_STATE[w.state] || "?"}</td><td class="act"></td>`;
+    const act = tr.lastChild, btn = (t, f) => { const b = document.createElement("button"); b.className = "ghost small"; b.textContent = t; b.onclick = f; act.append(b); };
+    if (w.state !== 2) btn("▶", () => run(async () => play(Z.zoh(await Z.fetchSample(link, w), 26040, false))));
+    if (!w.state) btn("Delete", () => { if (confirm(`Delete the factory sample ${name}? Its room becomes yours; pads that play it fall silent until you restore the kit.`)) run(async () => { await Z.deleteKit(link, dir, [i]); lcd(`${name} DELETED`); }); });
+    tb.append(tr);
+  });
+  $("kitdel").disabled = !link || busy || k.waves.every((w) => w.state);
+  $("kitres").disabled = !link || busy || k.waves.every((w) => !w.state);
+}
+$("kitdel").onclick = () => {
+  if (!dir?.kit || !confirm("Delete all 27 factory samples? Their room becomes yours; the factory pads fall silent until you restore the kit.")) return;
+  run(async () => { await Z.deleteKit(link, dir, dir.kit.waves.map((_, i) => i)); lcd("FACTORY KIT DELETED"); });
+};
+$("kitres").onclick = () => {
+  if (!dir?.kit) return;
+  const way = Z.kitInTheWay(dir).map((i) => dir.slots[i].name);
+  if (!confirm(way.length ? `The factory kit back. These own samples lie in its place and are deleted: ${way.join(", ")}. Save them first (WAV) if you want to keep them. Go on?`
+                          : "The factory kit back: every factory sample on the FM-1 again?")) return;
+  run(async () => {
+    if (!kitBlob) {
+      const r = await fetch("zp12-kit.bin", { cache: "no-cache" });
+      if (!r.ok) throw new Error("the factory kit could not be loaded from this page (zp12-kit.bin)");
+      kitBlob = new Uint8Array(await r.arrayBuffer());
+    }
+    const res = await Z.restoreKit(link, dir, kitBlob, (d, t) => lcd(`RESTORING THE KIT ${Math.round(100 * d / t)} %`));
+    lcd("FACTORY KIT BACK");
+    msg(`The factory kit is back${res.removed ? `; ${res.removed} own sample${res.removed > 1 ? "s" : ""} in its place deleted` : ""}.`, "ok");
+  });
+};
 // the 32 pads: what each plays, a choice of every sample there is; a file dropped on one opens for that pad
 function showPads() {
   const g = $("pads"); g.innerHTML = "";
   if (!pads) return;
-  const kit = pads.kit.length, opts = pads.kit.map((n, w) => `<option value="${w}">${n}</option>`).join("") +
+  const kst = dir?.kit?.waves, kit = pads.kit.length;
+  const opts = pads.kit.map((n, w) => `<option value="${w}"${kst && kst[w] && kst[w].state ? " disabled" : ""}>${n}${kst && kst[w] && kst[w].state ? ` (${KIT_STATE[kst[w].state]})` : ""}</option>`).join("") +
     (dir ? dir.slots.map((s, i) => s ? `<option value="${kit + i}">★ ${s.name}</option>` : "").join("") : "");
   PADS.forEach((label, p) => {
     if (p % 8 === 0) { const h = document.createElement("div"); h.className = "bank"; h.textContent = `Bank ${label[0]}: white keys ${p % 16 ? "9–16" : "1–8"}${p >= 16 ? " with OCT+" : ""}`; g.append(h); }
@@ -882,7 +936,8 @@ $("c-send").onclick = () => {
   });
 };
 
-// ?demo=drop|loaded|writing|done: the page in a state for the video's screenshots (no FM-1). own=NAME:PAD:FLAGS,...
+// ?demo=drop|loaded|writing|done: the page in a state for the video's screenshots (no FM-1). own=NAME:PAD:FLAGS,...;
+// kit=K,K..: the factory kit of zp12 3.0 shown, waves K deleted
 // what is on the FM-1 already; wav=url name= pad= speed= cut=t0,t1 (s): the sound loaded (the real file, trimmed)
 {
   const q = new URLSearchParams(location.search), st = q.get("demo");
@@ -898,6 +953,9 @@ $("c-send").onclick = () => {
       dir.slots[i] = { off: 0xea000 + i * 0x4000, n: 12000, rate: 26040, flags: +flags, name };
       pads.waves[PADS.indexOf(pad)] = 27 + i;
     });
+    if (q.get("kit") !== null)                        // kit=3,5: zp12 3.0's factory kit in the sample area, those deleted
+      dir.kit = { lo: 0x1b000, hi: 0x93000, waves: KIT.map((n, i) => ({ off: 0x1b000 + i * 18068, n: 12044, crc: 0,
+                  state: q.get("kit").split(",").includes(String(i)) ? 1 : 0 })) };
     showDir(); showPads();
     const padNo = PADS.indexOf(q.get("pad") || "A1");
     if (st === "drop") { document.querySelectorAll(".pad")[padNo].classList.add("on"); return; }
