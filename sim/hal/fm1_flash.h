@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* zp12 simulator: the SPI NOR (the app's RAM driver API of firmware/hal/fm1_flash.h) on sim_flash, 1 MiB of RAM:
  * erase sets 0xFF, programming clears bits, the same address windows are refused. The factory kit is in the
- * image (zp12_kit.h), as on the device; the store and the own-sample rooms start erased.
+ * sample area at ZK_LO, as on the device (sim.c flash_prep); the store and the own-sample rooms start erased.
  *
  * This header comes after usb.c in zp12.c's includes: from here on the USB device is cut off (the simulator has
  * no USB host; usb.c's register-level paths are never compiled in). */
@@ -23,6 +23,7 @@
 #endif
 #define FL_FAR(fn) (fn)
 static uint32_t sim_flash_writes;               /* (counts erases and programs: the page keeps the store then) */
+#define FL_JEDEC_OK(id) ((id) == 0x856014u || (id) == 0xB36014u)   /* (as firmware/hal/fm1_flash.h since 2.5.2) */
 static uint32_t fl_jedec_ram(void) { return 0x856014u; }
 static uint32_t fl_status_ram(void) { return 0; }
 static int fl_erase4k_ram(uint32_t off, uint32_t *took_us)

@@ -11,7 +11,8 @@
  * The audio ISR (fm1_alnk0_irq, 128-frame halves) runs whenever sim_render needs the next half.
  *
  * Not simulated: USB (no web tools, no sample upload, no installer; the fake fm1_flash.h cuts usb.c off), the
- * battery, the LED dimming. The factory kit is in the image (build/gen/zp12_kit.h) as on the device. */
+ * battery, the LED dimming. The factory kit is in the flash at ZK_LO (firmware/src/sp_layout.h), as the package
+ * puts it there on the device (27.11.2026; from build/gen/zp12_kit.h, which the simulator still compiles in). */
 #include <stdint.h>
 #include <stddef.h>
 
@@ -37,6 +38,7 @@ uint32_t sim_nil[1];
 #define _rt_end sim_nil
 #define _rt_load sim_nil
 
+#define ZP12_SIM 1                              /* (midi_uart.c: sim/hal's fm1_uart.h, not the registers) */
 #include "../firmware/src/zp12.c"
 
 #undef memset
@@ -167,6 +169,7 @@ static void flash_prep(void)
     if (flash_ready) return;
     flash_ready = 1;
     for (i = 0; i < sizeof sim_flash; i++) sim_flash[i] = 0xFF;
+    for (i = 0; i < KIT_BYTES; i++) sim_flash[ZK_LO + i] = KIT_DATA[i];   /* the factory kit where the package puts it */
 }
 EXPORT uint8_t *sim_store(void) { flash_prep(); return sim_flash + SIM_STORE_LO; }
 EXPORT uint32_t sim_store_size(void) { return SIM_STORE_HI - SIM_STORE_LO; }

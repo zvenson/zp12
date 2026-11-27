@@ -55,6 +55,10 @@ static char *cat(char *d, const char *s) { while (*s) *d++ = *s++; *d = 0; retur
 static void pad_label(char *b, uint32_t k) { b[0] = (char)('A' + k / 16u % 2u); b[1] = (char)('0' + k % 16u / 9u); b[2] = (char)('0' + (k % 16u + 1u) % 10u); b[3] = 0; }
 static uint32_t hits;
 #define SP_HIT(k, vel, semis) (hits++)
+/* the factory kit (27.11.2026: in the sample area): 20 waves of 6 sectors each fill [ZK_LO, ZK_HI) */
+#include "sp_layout.h"
+#define KIT_TEST_BYTES 24576u
+static struct { uint32_t off, n; const char *name; uint32_t crc; } KIT_WAVE[KIT_NWAVE];
 #include "sp_samples.c"
 
 /* usb.c's side of it */
@@ -64,8 +68,9 @@ static volatile uint32_t uai_w;
 static struct { uint8_t alt, e0_rx; uint32_t pkts, peak, polls, last_poll; int16_t vol; uint8_t mute; } uai;
 #define UAI_LIVE() (uai.alt || (uint32_t)(uai.polls - uai.last_poll) < 3000u)
 /* sp_ui.c's side of it */
-static const uint16_t SMP_RATE[3] = {40000, 26040, 20000};
-static const int32_t SMP_LP[3] = {29786, 25854, 22872};
+#define SMP_NRATE 4u
+static const uint16_t SMP_RATE[SMP_NRATE] = {40000, 26040, 20000, 13020};
+static const int32_t SMP_LP[SMP_NRATE] = {29786, 25854, 22872, 17733};
 enum { SM_IDLE, SM_ERASE, SM_WAIT, SM_REC, SM_DONE };
 static struct { uint8_t state, rate, thr, mon, slot; uint16_t len10; uint32_t off, end, erased, n, want, peak; } smp = {0, 0, 0, 80, 0, 20};
 #include "sp_sampler.c"
@@ -101,7 +106,18 @@ int main(void)
     uint32_t off, end, i, guard;
     uai.polls = 100000u;                                 /* (long after any packet: no stream yet) */
     memset(flash, 0xFF, sizeof flash);
+    for (i = 0; i < KIT_NWAVE; i++) {
+        uint32_t k;
+        KIT_WAVE[i].off = i * KIT_TEST_BYTES;
+        KIT_WAVE[i].n = KIT_TEST_BYTES / 3u * 2u;
+        for (k = 0; k < KIT_TEST_BYTES; k++) flash[ZK_LO + i * KIT_TEST_BYTES + k] = (uint8_t)(k * 7u + i);
+        KIT_WAVE[i].crc = zs_crc(flash + ZK_LO + i * KIT_TEST_BYTES, KIT_TEST_BYTES);
+        sp_wave[i].d = flash + ZK_LO + KIT_WAVE[i].off;
+    }
+    check(ZK_LO + KIT_NWAVE * KIT_TEST_BYTES == ZK_HI, "(the test's kit fills the sample area)");
     zu_load();
+    for (i = 0; i < KIT_NWAVE && sp_wave[i].n == KIT_WAVE[i].n && !zu_kit[i]; i++) ;
+    check(i == KIT_NWAVE, "the factory waves: all there (their CRCs)");
     smp_find(&off, &end);
     check(off == 0xEA000u && end == 0xFC000u, "no directory: the largest room, 0xEA000-0xFC000 (72 KB)");
 
@@ -231,6 +247,43 @@ int main(void)
         check(smp_room_samples() > before, "... and its room free for the next take");
         smp_delete_pad(0);
         check(!strcmp(said, "NOT AN OWN SAMPLE"), "DELETE on a kit sound: refused");
+    }
+    /* 27.11.2026: factory waves deleted (the editor): their sectors are room; a take at 13K (the half rate) goes there */
+    {
+        static zu_dir_t d;
+        uint32_t k, n, cross = 0, pk = 0;
+        d = zu_dir;
+        d.kdel = 0x3FFu;                                  /* waves 0-9: 60 sectors, 240 KB */
+        check(zu_write(&d) == 0, "the directory with factory waves 0-9 deleted");
+        zu_load();
+        for (k = 0; k < KIT_NWAVE && zu_kit[k] == (k < 10u ? 1u : 0u) && !sp_wave[k].n == (k < 10u); k++) ;
+        check(k == KIT_NWAVE, "waves 0-9 deleted (intact, silent), 10-19 there");
+        ui.sel = 20;
+        sp_sound[20].wave = 0;
+        smp.rate = 3; smp.len10 = 30; smp.thr = 0;
+        check(smp_room_samples() == 10u * KIT_TEST_BYTES / 3u * 2u, "the room: the deleted waves' 240 KB, the largest run (18.9 s at 13K)");
+        smp_press();
+        check(smp.state == SM_ERASE && smp.off == ZK_LO, "REC at 13K: into the sample area, where wave 0 was");
+        for (guard = 0; smp.state != SM_IDLE && guard < 40000u; guard++) { if (smp.state != SM_ERASE) packet(0.5); smp_service(); }
+        k = 0;
+        while (k < SP_NUSER && zu_dir.s[k].off != ZK_LO) k++;
+        n = k < SP_NUSER ? zu_dir.s[k].n : 0u;
+        check(smp.state == SM_IDLE && !bad_write && n == 39060u && zu_dir.s[k].rate == 13020u, "3 s at 13.02 kHz: 39060 samples, into erased flash");
+        check(zu_dir.scrc[k] && zu_dir.scrc[k] == zs_crc(flash + ZK_LO, ZU_BYTES(n)) && zu_trail_ok(&zu_dir), "its data CRC in the directory's trailer");
+        for (i = 1; i < n; i++) {
+            int32_t a = s12(flash + ZK_LO, i - 1u), b = s12(flash + ZK_LO, i), m = b < 0 ? -b : b;
+            cross += (a < 0) != (b < 0);
+            if (i > 400u && (uint32_t)m > pk) pk = (uint32_t)m;
+        }
+        printf("sampler: 13K: %u zero crossings in 3 s, peak %u of 2047\n", cross, pk);
+        check(cross >= 5970u && cross <= 6030u && pk >= 850u && pk <= 1060u, "1 kHz in at 13K: 1 kHz out, about half scale (the low-pass at 5.5 kHz)");
+        check(zu_kit[0] == 2u && zu_kit[2] == 2u && zu_kit[3] == 1u && zu_kit[10] == 0u && sp_wave[10].n,
+              "under the take the factory waves are gone (0-2), the others deleted but intact, 10-19 there");
+        zu_load();
+        check(sp_wave[KIT_NWAVE + k].n == n, "read again: the take's CRC holds, it plays");
+        flash[ZK_LO + 100u] ^= 0x10;                      /* another firmware wrote there: the take leaves the directory */
+        zu_load();
+        check(!zu_dir.s[k].off && !sp_wave[KIT_NWAVE + k].n, "its bytes changed: out of the directory (written once)");
     }
     printf(bad ? "SAMPLER TEST FAILED\n" : "sampler test passed\n");
     return bad != 0;

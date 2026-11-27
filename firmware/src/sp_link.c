@@ -4,17 +4,21 @@
  * updater's (ota.c: ota_pack7), sum = ~(the bytes from cmd on); the reply has the same header and cmd, then
  * rc, addr, len, data, sum.
  *   1 HELLO        -> data: protocol, "zp12 X.Y", 0, the kit's waves
- *   2 READ a n     -> n <= 512 bytes of flash from 0x93000 up
- *   3 ERASE a      -> the 4 KiB sector at a          } only where zp12 keeps things: its store and samples,
- *   4 WRITE a data -> programmed, read back, compared } and sloopDX's DX7 banks + MY KIT (0xA0000..0xC3FFF)
+ *   2 READ a n     -> n <= 512 bytes of flash from 0x93000 up (6: from ZK_LO up, the sample area)
+ *   3 ERASE a      -> the 4 KiB sector at a          } only where zp12 keeps things: its store and samples (6: and
+ *   4 WRITE a data -> programmed, read back, compared } the sample area with the factory kit, ZK_LO..ZK_HI), and
+ *                                                       sloopDX's DX7 banks + MY KIT (0xA0000..0xC3FFF)
  *   5 HOLD         -> the sequencer stops; no autosave while the link is busy (10 s from the last message)
  *   6 REBOOT       -> after the reply (a restored store is read at the start)
  *   7 RELOAD       -> the samples' directory read again (sp_samples.c); data: how many there are
  *   8 ASSIGN a     -> pad a & 31 plays wave (a >> 8) & 63, heard at once (the web editor's "on a pad");
  *                     bit 20 set: its CHOP group becomes (a >> 16) & 15 (5; 4 sent bit 18 + group 1-3 in 16-17)
- *   9 PADS         -> data: the wave of each of the 32 pads (0xFF none), then the kit's names, each ended by 0 */
+ *   9 PADS         -> data: the wave of each of the 32 pads (0xFF none), then the kit's names, each ended by 0
+ *  10 KIT          -> data (6, 27.11.2026): ZK_LO, ZK_HI (u32 each), the kit's waves, then each wave's flash offset,
+ *                     samples, CRC-32 (u32 each) and state (0 there, 1 deleted, its bytes intact, 2 gone: sp_samples.c) */
 #define ZL_MAX 512u
-#define ZL_PROTO 5u                              /* 2: RELOAD, ASSIGN (the sample editor); 3: PADS; 4: ASSIGN's CHOP; 5: 8 groups */
+#define ZL_PROTO 6u                              /* 2: RELOAD, ASSIGN (the sample editor); 3: PADS; 4: ASSIGN's CHOP; 5: 8 groups;
+                                                  * 6: the factory kit in the sample area (KIT, READ / WRITE there, the directory's trailer) */
 static uint8_t zl_dec[16 + ZL_MAX], zl_wire[32 + (16 + ZL_MAX) * 8u / 7u];
 static uint8_t zl_back[ZL_MAX];
 static uint32_t zl_last;                         /* fm1_ms of the last message (0: never) */
@@ -23,7 +27,8 @@ static int zl_busy(void) { return zl_last && (uint32_t)(fm1_ms - zl_last) < 1000
 
 static int zl_writable(uint32_t a, uint32_t n)
 {
-    return FL_IN(a, n, 0xA0000u, 0xDC000u) || FL_IN(a, n, 0xE5000u, 0xE9000u) || FL_IN(a, n, 0xEA000u, 0xFC000u);
+    return FL_IN(a, n, ZK_LO, ZK_HI) || FL_IN(a, n, 0xA0000u, 0xDC000u) || FL_IN(a, n, 0xE5000u, 0xE9000u) ||
+           FL_IN(a, n, 0xEA000u, 0xFC000u);
 }
 
 static void zl_reply(uint32_t cmd, uint32_t rc, uint32_t a, const uint8_t *d, uint32_t n)
@@ -78,7 +83,7 @@ static void zl_service(void)
         return;
     }
     case 2:
-        if (a < 0x93000u || !FL_IN(a, len, 0x93000u, 0x100000u) || st_read(a, zl_back, len))
+        if (a < ZK_LO || !FL_IN(a, len, ZK_LO, 0x100000u) || st_read(a, zl_back, len))
             rc = 1, len = 0;
         zl_reply(2, rc, a, zl_back, len);
         return;
@@ -134,6 +139,18 @@ static void zl_service(void)
             zl_back[i++] = 0;
         }
         zl_reply(9, 0, a, zl_back, i);
+        return;
+    }
+    case 10: {
+        uint32_t k, v[2] = {ZK_LO, ZK_HI};
+        for (i = 0; i < 8u; i++) zl_back[i] = (uint8_t)(v[i >> 2] >> (8u * (i & 3u)));
+        zl_back[i++] = KIT_NWAVE;
+        for (k = 0; k < KIT_NWAVE && i + 13u <= ZL_MAX; k++) {
+            uint32_t w[3] = {ZK_LO + KIT_WAVE[k].off, KIT_WAVE[k].n, KIT_WAVE[k].crc}, j;
+            for (j = 0; j < 12u; j++) zl_back[i++] = (uint8_t)(w[j >> 2] >> (8u * (j & 3u)));
+            zl_back[i++] = zu_kit[k];
+        }
+        zl_reply(10, 0, a, zl_back, i);
         return;
     }
     default:

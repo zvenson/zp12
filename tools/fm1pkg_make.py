@@ -9,6 +9,8 @@
              the head.
              app area 0x4000..: app_area_head, app.bin, the SDK cfg_tool.bin and
              eq_cfg_hw.bin, the region descriptors; SFC-encrypted with the chip key
+             zp12 (27.11.2026): the factory kit after them, plain (not SFC-encrypted), at the sample area's
+             start (kit_at = ZK_LO, firmware/src/sp_layout.h); the app area ends below it
   ota.bin    the Felucca update loader (firmware/loader)
 
 The SDK files come from the JieLi AC79 SDK (AC79_SDK, or --sdk).
@@ -21,7 +23,7 @@ import os
 import struct
 from pathlib import Path
 
-APP_SLOT = 0x8DFBC
+APP_SLOT = 0x16A00                  # zp12 (27.11.2026): the app only, the kit apart (was 0x8DFBC); = firmware/app.ld XIP
 FLASH_SIZE = 0x93000
 KEY = 0x980F
 # flash header: JieLi SDK defaults (burner_size 544, VID "0.01", flash_size 0xFF000,
@@ -98,7 +100,7 @@ def sdk_file(rel):
         raise SystemExit(f"fm1pkg_make: {path}: {e.strerror}. Set AC79_SDK to a JieLi AC79 SDK checkout.")
 
 
-def flash_image(app, key):
+def flash_image(app, key, kit=b"", kit_at=0):
     spl = sdk_file("uboot.boot")                         # SDK SPL, BANKCB-encoded as in the SDK
     cfg_tool = sdk_file("cfg_tool.bin")
     eq = sdk_file("cfg/eq_cfg_hw.bin")
@@ -145,6 +147,11 @@ def flash_image(app, key):
     if 0x4000 + len(region) > FLASH_SIZE:          # (the update loader writes up to FLASH_SIZE only)
         raise SystemExit(f"app area too large: ends at 0x{0x4000 + len(region):x}, past 0x{FLASH_SIZE:x}")
     f[0x4000:0x4000 + len(region)] = region
+    if kit:                                         # the factory kit, plain, where the plain XIP window starts
+        if kit_at < 0x4000 + len(region) or kit_at % 0x1000 or kit_at + len(kit) > FLASH_SIZE:
+            raise SystemExit(f"kit at 0x{kit_at:x} ({len(kit)} B): overlaps the app area (ends 0x{0x4000 + len(region):x}) "
+                             f"or runs past 0x{FLASH_SIZE:x}")
+        f[kit_at:kit_at + len(kit)] = kit
     return bytes(f)
 
 

@@ -42,11 +42,16 @@ static uint8_t ui_uflags[SP_NUSER];
 static uint32_t pad_wave[32] = {0};
 #define SP_NSOUND 32u
 static struct { uint8_t wave, flags; } sp_sound[SP_NSOUND];
-static const struct { uint32_t off, n; const char *name; } KIT_WAVE[KIT_NWAVE] = {
+/* the kit: 27 waves of 12044 samples (18066 bytes, as much as the real one in all) one after the other from ZK_LO,
+ * a pattern (tests/zp12_link_test.mjs makes the same); their CRCs at the start */
+#include "sp_layout.h"
+static struct { uint32_t off, n; const char *name; uint32_t crc; } KIT_WAVE[KIT_NWAVE] = {
     {0, 0, "KICK"}, {0, 0, "SNARE"}, {0, 0, "RIM"}, {0, 0, "CLAP"}, {0, 0, "HAT"}, {0, 0, "OHAT"}, {0, 0, "TOM L"}, {0, 0, "TOM H"},
     {0, 0, "CRASH"}, {0, 0, "RIDE"}, {0, 0, "COWBL"}, {0, 0, "TAMB"}, {0, 0, "SHAKR"}, {0, 0, "CONGA"}, {0, 0, "CLAVE"}, {0, 0, "WOOD"},
     {0, 0, "EP Dm9"}, {0, 0, "EP Gm9"}, {0, 0, "HORNS"}, {0, 0, "VIBES"}, {0, 0, "BASS"}, {0, 0, "SCRCH"}, {0, 0, "SPIN"}, {0, 0, "SNAP"},
     {0, 0, "PNO Cm9"}, {0, 0, "PNO F13"}, {0, 0, "PIANO"}};
+#define KIT_TEST_N 12044u
+#define KIT_TEST_STRIDE 18068u
 static void wave_set(uint32_t pad, uint32_t w) { pad_wave[pad & 31u] = w; sp_sound[pad & 31u].wave = (uint8_t)w; }
 static uint32_t zs_crc(const uint8_t *p, uint32_t n)
 {
@@ -119,6 +124,15 @@ int main(void)
     static char line[400000];
     uint32_t a;
     memset(flash, 0xFF, sizeof flash);
+    for (a = 0; a < KIT_NWAVE; a++) {                                        /* the factory kit in the sample area */
+        uint32_t k;
+        KIT_WAVE[a].off = a * KIT_TEST_STRIDE;
+        KIT_WAVE[a].n = KIT_TEST_N;
+        for (k = 0; k < KIT_TEST_STRIDE; k++) flash[ZK_LO + a * KIT_TEST_STRIDE + k] = (uint8_t)(k * 31u + a * 7u + 3u);
+        KIT_WAVE[a].crc = zs_crc(flash + ZK_LO + a * KIT_TEST_STRIDE, (KIT_TEST_N + 1u) / 2u * 3u);
+    }
+    for (a = 0; a < KIT_NWAVE; a++) sp_wave[a].d = flash + ZK_LO + KIT_WAVE[a].off;
+    zu_load();
     for (a = 0; a < SP_NSOUND; a++) sp_sound[a].wave = (uint8_t)(a % 24u);
     for (a = 0xA0000; a < 0xA3000; a++) flash[a] = (uint8_t)(a * 7u);       /* sloopDX: two banks' worth */
     for (a = 0xC4000; a < 0xCC000; a++) flash[a] = (uint8_t)(a * 13u + 1u);  /* zp12's store */
@@ -138,6 +152,12 @@ int main(void)
                 if (sp_wave[KIT_NWAVE + i].n)
                     printf("%u %u %u %u %s %u ", i, (unsigned)(sp_wave[KIT_NWAVE + i].d - flash), sp_wave[KIT_NWAVE + i].n,
                            sp_wave[KIT_NWAVE + i].rate, ui_uname[i], ui_uflags[i]);
+            printf("\n");
+            fflush(stdout);
+            continue;
+        }
+        if (!strncmp(line, "KITS", 4)) {                /* the factory waves as the firmware sees them: state, samples */
+            for (i = 0; i < KIT_NWAVE; i++) printf("%u:%u ", zu_kit[i], sp_wave[i].n);
             printf("\n");
             fflush(stdout);
             continue;

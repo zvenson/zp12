@@ -33,10 +33,18 @@ Sister project: sloopDX in `../sloopdx` (its installer and effects are reused he
   when the factory kit changes (bump it then). Autosave 3 s after stop; SAVE saves now.
 - `sp_samples.c`: own samples from the web editor: directory 0xD8000 / 0xD9000 (gen + CRC, 24 slots), data in
   0xDA000-0xDBFFF, 0xE5000-0xE8FFF, 0xEA000-0xFBFFF (+ sloopDX's bank room 0xA0000-0xC3FFF if chosen), read via the
-  plain XIP window; waves KIT_NWAVE + slot; names in sp_ui.c `ui_uname`. Editor: web/editor.html (also samples: getUserMedia + an inline AudioWorklet, threshold start,
+  plain XIP window; waves KIT_NWAVE + slot; names in sp_ui.c `ui_uname`.
+  Big sampling (branch big-sampling, 27.11.2026, not released): the factory kit is no longer in the app but in the
+  sample area ZK_LO..ZK_HI = 0x1B000..0x93000 (`firmware/src/sp_layout.h`; plain, the plain XIP window starts there),
+  put there by the package (fm1pkg_make.py `flash_image(..., kit, ZK_LO)`, app slot 0x16A00); own samples may lie
+  where a factory wave was deleted (the directory's trailer after byte 496: "ZPK1", kdel bit per wave, data CRC-32 per
+  slot). A factory wave plays when not deleted and its CRC (KIT_WAVE[].crc) holds; its pads keep it (silent until
+  the kit is back). The update loader writes every sector of the area except those an own sample (valid CRC) holds
+  (`firmware/loader/ldr_keep.c`, test tests/ldr_keep_test.c). Sampler and editor: 13K / 13.02 kHz, the half rate. Editor: web/editor.html (also samples: getUserMedia + an inline AudioWorklet, threshold start,
   stop when the room is full).
 - `sp_link.c`: USB link for the web tools, SysEx F0 pack7(7D 'Z' 'P' cmd addr len data sum) F7: HELLO, READ, ERASE,
-  WRITE (only 0xA0000-0xDBFFF, 0xE5000-0xE8FFF, 0xEA000-0xFBFFF: sloopDX's banks + zp12's rooms), HOLD, REBOOT, RELOAD, ASSIGN, PADS. The
+  WRITE (only 0xA0000-0xDBFFF, 0xE5000-0xE8FFF, 0xEA000-0xFBFFF: sloopDX's banks + zp12's rooms; protocol 6: also the
+  sample area), HOLD, REBOOT, RELOAD, ASSIGN, PADS, KIT (6: the area, each factory wave's offset, samples, CRC, state). The
   logic is in `web/zp12link.js` (backup / restore; the sample editor goes on top). Image ~565 of 582 KB (FONT_S cut to ASCII saved 12.9 KB; -Oz would save 4.3 KB more but slows the audio ISR: untried on the device).
 - `sp_ui.c`: panel look (header, big LCD line + 4 columns for KNOB 1-4, faders, pads, LEDs via `ui_leds()`).
   HOME: KNOB 1-4 = pad volumes 1-4, SEL held 5-8. EDIT: WAVE, SOUND, TRUNC, OUT, SENDS. FX: CHORUS, DELAY,
@@ -62,6 +70,8 @@ Sister project: sloopDX in `../sloopdx` (its installer and effects are reused he
   `cc -O2 -w -Ifirmware/src -Ifirmware/gen -Ibuild/gen -o build/host/zp12_ui_test tests/zp12_ui_test.c -lm && build/host/zp12_ui_test`
 - Start animation (sp_ui.c ui_splash, SPLASH_HIT): `cc -O2 -w -Ifirmware/src -Ifirmware/gen -Ibuild/gen -o build/host/zp12_splash tests/zp12_splash_render.c -lm && build/host/zp12_splash build/host/splash` (frames + WAV)
 - Link: `cc -O2 -Wall -Wno-unused-function -Ifirmware/src -o build/host/zp12_link_host tests/zp12_link_host.c -lm && node tests/zp12_link_test.mjs`
+- Sampler / loader's sample area: `cc -O2 -Wall -Wno-unused-function -Ifirmware/src -o build/host/sp_sampler_test tests/sp_sampler_test.c -lm && build/host/sp_sampler_test`,
+  `cc -O2 -Wall -Wno-unused-function -Ifirmware/src -o build/host/ldr_keep_test tests/ldr_keep_test.c && build/host/ldr_keep_test`
 - Site: `python3 tools/make_site.py ../sloopdx build/zp12-X.Y.fwsc X.Y [video.mp4]` -> `docs/` (start page
   web/landing.html with the cheat sheet embedded from web/cheatsheet.html (its scoped `cs-style` and `<!--cs-->` block;
   no own page), installer docs/install/, backup docs/backup/, impressum). Always pass the video (it is deleted

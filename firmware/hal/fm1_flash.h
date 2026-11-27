@@ -217,15 +217,19 @@ static RAMFN int fl_read_ram(uint32_t off, uint8_t *dst, uint32_t n)   /* 0x0B f
 /* ---- XIP side (normal .text) ---- */
 
 /* Once at boot, before any XIP read of the data region: map the data area
- * as an unencrypted XIP window (as the SDK's IOCTL_SET_VM_INFO does). */
+ * as an unencrypted XIP window (as the SDK's IOCTL_SET_VM_INFO does).
+ * FL_PLAIN_LO: where it starts (a 4 KiB boundary above the app; zp12 27.11.2026: its sample area, ZK_LO). */
+#ifndef FL_PLAIN_LO
+#define FL_PLAIN_LO 0x93000u                      /* XIP 0x0208F000 */
+#endif
 static void fl_plain_window_init(void)
 {
     SFCENC_CON &= (uint8_t)~2u;
-    SFCENC_UNENC_L = FL_XIP(0x93000u);            /* 0x0208F000 */
+    SFCENC_UNENC_L = FL_XIP(FL_PLAIN_LO);
     SFCENC_UNENC_H = 0x07FFFFFFu;
     SFCENC_CON |= 2u;
     __asm__ volatile("cli" ::: "memory");
-    fl_inval(0x93000u, 0x100000u - 0x93000u);     /* drop any decrypted lines */
+    fl_inval(FL_PLAIN_LO, 0x100000u - FL_PLAIN_LO);   /* drop any decrypted lines */
     __asm__ volatile("csync\n\tsti" ::: "memory");
 }
 

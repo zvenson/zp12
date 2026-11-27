@@ -1,5 +1,20 @@
 # zp12 TODO
 
+## Big sampling (branch big-sampling, 2026-11-27; built and host-tested, not on a device, not released)
+- The factory kit (27 waves, 487892 B) out of the app into the sample area 0x1B000..0x93000 (firmware/src/sp_layout.h),
+  plain, written by the package's loader; the app slot 0x16A00 (the app 89.6 KB: ~3 KB left, ZK_LO cannot move later
+  without moving own samples). Delete factory samples in the editor: about 15.1 s at 26 kHz with none left (18.9 s with
+  sloopDX's bank room), 30 / 38 s at 13 kHz; one sample at most 12.6 s at 26 kHz (the area's 480 KiB in one piece).
+  Restore the factory kit: the editor (docs/editor/zp12-kit.bin from build/gen/zp12_kit.bin, CRC-checked against the
+  firmware's). 13K / 13.02 kHz, the half rate, on the SAMPLE page and in the editor.
+- Updates keep own samples in the area (firmware/loader/ldr_keep.c); from 2.5.x nothing changes for the samples in the
+  2.x rooms. Another firmware installed in between (sloopDX) writes over the area: those samples are gone (their CRC),
+  the next zp12 install puts the kit back. A 2.x editor's directory (no trailer): factory deletions forgotten.
+- To do on the device: see the list in the branch's report (plain window from 0x1B000 on both flash chips, the update
+  from 2.5.2 keeping samples, an update keeping a sample in the area, the start time with the CRC checks, a 13K take,
+  long takes' erase, sloopDX in between, the backup page with the area, restore from the editor). Then: the version
+  (identity), the site texts (install page: back up before another firmware), the cheat sheet, README.
+
 ## 2.4.4: the update loader's screen (2026-10-19)
 
 - Done: `firmware/loader/ldr_screen.c` (the hub's look, as OberVave 1.5.3; Skiff's idea), installed on the user's FM-1.

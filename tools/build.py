@@ -89,10 +89,16 @@ def tc_all(*cmds):
 
 
 def generate():
-    """build/gen/zp12_kit.h: the factory kit (tools/gen_kit.py)"""
+    """build/gen/zp12_kit.h: the factory kit (tools/gen_kit.py), and build/gen/zp12_kit.bin, its waves"""
     GEN.mkdir(parents=True, exist_ok=True)
     import gen_kit
     gen_kit.main(str(GEN / "zp12_kit.h"))
+
+
+def layout():
+    """ZK_LO, ZK_HI: the sample area (firmware/src/sp_layout.h), where the package puts the factory kit"""
+    t = (FW / "src" / "sp_layout.h").read_text()
+    return tuple(int(re.search(r"#define " + k + r" (0x[0-9A-Fa-f]+)u", t).group(1), 16) for k in ("ZK_LO", "ZK_HI"))
 
 
 # ---- update loader
@@ -158,7 +164,8 @@ def build_loader():
 # ---- app
 
 def build_app():
-    flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", "-Ibuild/gen", f'-DFELUCCA_ID="{PRODUCT}"', f'-DZP12_VER="{VERSION or "0.0"}"']
+    flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ifirmware/gen", "-Ibuild/gen", f'-DFELUCCA_ID="{PRODUCT}"', f'-DZP12_VER="{VERSION or "0.0"}"',
+             "-DKIT_NO_DATA"]                # (the kit's waves go into the package, not the image)
     cmds = [("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
             ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
             ("cc", "-c", FW / "hal" / "fm1_isr.S", "-o", OUT / "fm1_isr.o"),
@@ -217,14 +224,16 @@ def check(img, syms, dis, rt):
             if 0xFFC00000 <= val < 0xFFD00000:
                 errors.append(f"reference to ROM address {val:#010x}")
     if len(img) > APP_SLOT:
-        errors.append(f"image {len(img)} B exceeds the app slot")
+        errors.append(f"image {len(img)} B exceeds the app slot (the sample area starts after it: sp_layout.h ZK_LO)")
+    if re.search(r"\sKIT_DATA$", syms, re.M):
+        errors.append("KIT_DATA is in the image (the kit belongs in the sample area)")
 
     def sym(name):
         mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
         return int(mm.group(1), 16) if mm else 0
     ram = sym("_bss_end") - 0x01C08000
     pool = sym("_pool_end") - 0x01C20000
-    notes.append(f"image {len(img)} B of {APP_SLOT}; RAM .data+.bss {ram} B of 98304; pool {pool} B of 344064")
+    notes.append(f"image {len(img)} B of {APP_SLOT} ({APP_SLOT - len(img)} B left); RAM .data+.bss {ram} B of 98304; pool {pool} B of 344064")
     if ram > 96 * 1024:
         errors.append(f"RAM .data+.bss {ram} B > 96 KiB")
     return errors, notes
@@ -309,9 +318,15 @@ def main():
         print("  FAIL ", e)
     if errors:
         raise SystemExit("build: checks failed")
-    pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
+    zk_lo, zk_hi = layout()
+    kit = (GEN / "zp12_kit.bin").read_bytes()
+    if zk_lo + len(kit) > zk_hi:
+        raise SystemExit(f"build: the kit ({len(kit)} B) does not fit the sample area 0x{zk_lo:x}..0x{zk_hi:x}")
+    pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY, kit, zk_lo), ota, PRODUCT)
     (OUT / name).write_bytes(pkg)
     print(f"app      {OUT / 'zp12.bin'}  {len(img)} B")
+    print(f"kit      {GEN / 'zp12_kit.bin'}  {len(kit)} B at 0x{zk_lo:X} (sample area 0x{zk_lo:X}..0x{zk_hi:X}, "
+          f"{(zk_hi - zk_lo - len(kit)) // 1024} KiB of it free)")
     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
     print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}")
     return 0

@@ -7,10 +7,12 @@
  * RAM  : .data/.bss (96 KiB)
  * POOL : big zero-initialised buffers (FX lines, canvases), section .pool
  * STACKS with 256-byte guard bands; NOINIT survives resets and UBOOT entry.
- * 0x01C7FD50.. is reserved: boot_info, boot-state mailbox, vector table. */
+ * 0x01C7FD50.. is reserved: boot_info, boot-state mailbox, vector table.
+ * zp12 (27.11.2026): XIP ends where the app slot ends (tools/fm1pkg_make.py APP_SLOT); the factory kit is no longer
+ * in the image but in the sample area from ZK_LO (firmware/src/sp_layout.h). */
 MEMORY
 {
-    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x8DFBC
+    XIP    (rx)  : ORIGIN = 0x02000120, LENGTH = 0x16A00
     RAMTEXT (rwx): ORIGIN = 0x01C00000, LENGTH = 0x6000
     RAM    (rwx) : ORIGIN = 0x01C08000, LENGTH = 96K
     POOL   (rw)  : ORIGIN = 0x01C20000, LENGTH = 0x54000

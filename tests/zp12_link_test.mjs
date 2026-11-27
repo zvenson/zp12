@@ -30,7 +30,14 @@ const check = (ok, what) => { console.log(`link: ${what.padEnd(72)} ${ok ? "ok" 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 const info = await link.hello();
-check(info.proto === 5 && info.version === "zp12 1.5" && info.kit === 27, `HELLO: protocol 5, "${info.version}", ${info.kit} kit waves`);
+check(info.proto === 6 && info.version === "zp12 1.5" && info.kit === 27, `HELLO: protocol 6, "${info.version}", ${info.kit} kit waves`);
+// the factory kit in the sample area (tests/zp12_link_host.c: 27 waves of 12044 samples, a pattern)
+const ZK = [0x1b000, 0x93000], KN = 12044, KS = 18068;
+const kitBlob = Uint8Array.from({ length: 27 * KS }, (_, i) => ((i % KS) * 31 + Math.floor(i / KS) * 7 + 3) & 255);
+const kit0 = await link.kit();
+check(kit0 && kit0.lo === ZK[0] && kit0.hi === ZK[1] && kit0.waves.length === 27 && kit0.waves.every((w, k) => w.off === ZK[0] + k * KS && w.n === KN && !w.state &&
+      w.crc === Z.crc32(kitBlob.subarray(k * KS, k * KS + Z.bytesOf(KN)))), "KIT: the sample area, 27 factory waves there, their offsets and CRCs");
+const kitArea0 = await dump(ZK[0], ZK[1] - ZK[0]);
 const store0 = await dump(0xC4000, 0x8000), banks0 = await dump(0xA0000, 0x3000), smp0 = await dump(0xEA000, 0x1800);
 const presets0 = await dump(0xDC000, 0x1000);
 
@@ -39,8 +46,9 @@ drop = 1;
 const file = await Z.backup(link, ["zp12", "banks"]);
 const b = Z.readBackup(file);
 check(b.version === "zp12 1.5" && b.parts.has("zp12") && b.parts.has("banks"), "backup: the version and both parts in the file");
-check(b.sectors.size === 8 + 3 + 2, `backup: only the sectors that are not empty (${b.sectors.size})`);
-check(file.length < 60000, `backup: ${file.length} bytes`);
+check(b.sectors.size === 8 + 3 + 2 + 120, `backup: only the sectors that are not empty, the kit's 120 too (${b.sectors.size})`);
+check(b.ranges.some(([lo, hi]) => lo === ZK[0] && hi === ZK[1]), "backup: zp12's part has the sample area (3.0)");
+check(file.length < 560000, `backup: ${file.length} bytes`);
 
 // 2. the device changes: the store and a bank written over, a new sample, then restore of both parts
 await link.erase(0xC4000);
@@ -52,8 +60,11 @@ let e = null;
 try { await link.erase(0xDC000); } catch (x) { e = x; }
 check(e && /error 2/.test(e.message), "ERASE outside zp12's rooms and sloopDX's banks: refused");
 e = null;
-try { await link.write(0x90000, [1, 2, 3]); } catch (x) { e = x; }
-check(e && /error 2/.test(e.message), "WRITE into the firmware: refused");
+try { await link.write(0x10000, [1, 2, 3]); } catch (x) { e = x; }
+check(e && /error 2/.test(e.message), "WRITE into the firmware (below the sample area): refused");
+e = null;
+try { await link.read(0x1a000, 16); } catch (x) { e = x; }
+check(e, "READ of the firmware (below the sample area): refused");
 
 await Z.restore(link, file, ["zp12", "banks"]);
 check(same(await dump(0xC4000, 0x8000), store0), "restore: zp12's store as it was");
@@ -97,7 +108,7 @@ check(e && /damaged/.test(e.message), "restore: a damaged file refused (CRC)");
   let d = await Z.readDir(link);
   check(d.copy === -1 && d.slots.every((s) => !s), "directory: none at first");
   const r0 = Z.room(d, false);
-  check(r0.free === 24 * 4096 && r0.total === 24 * 4096, `room: ${r0.free / 1024} KB free without sloopDX's banks`);
+  check(r0.free === 24 * 4096 && r0.total === 24 * 4096 + ZK[1] - ZK[0], `room: ${r0.free / 1024} KB free without sloopDX's banks (the kit fills its area)`);
   const s0 = await Z.upload(link, d, { name: "my kick", y, rate: 26040 });
   let w = (await raw("WAVES")).trim().split(" ");
   check(s0 === 0 && w[0] === "0" && +w[2] === y.length && w[3] === "26040" && w[4] === "MY" , `upload: the firmware plays slot 0, ${w[2]} samples (name "${w[4]} ${w[5]}")`);
@@ -171,6 +182,64 @@ check(e && /damaged/.test(e.message), "restore: a damaged file refused (CRC)");
   e = null;
   try { await Z.uploadMany(link, d, list); } catch (x) { e = x; }
   check(e && /places free|room/.test(e.message), `chops: 16 more do not fit: refused before writing (${e && e.message})`);
+}
+
+// 7. the factory kit (3.0): delete factory samples, own ones in their room, an update's view, a 2.x directory, restore
+{
+  const kits = async () => (await raw("KITS")).trim().split(" ").map((x) => x.split(":").map(Number));
+  let d = await Z.readDir(link);
+  const free0 = Z.room(d, false).free;
+  await Z.deleteKit(link, d, [...Array(27).keys()]);
+  let k = await kits();
+  check(k.every(([st, n]) => st === 1 && n === 0) && d.kit.waves.every((w) => w.state === 1), "delete the factory kit: every wave deleted (bytes intact), silent");
+  d = await Z.readDir(link);
+  const r = Z.room(d, false);
+  check(d.kdel === 0x7ffffff && r.free === free0 + 120 * 4096, `room: ${(r.free / 1024).toFixed(0)} KB free (${(r.free / 1.5 / 26040).toFixed(1)} s at 26 kHz, ${(r.free / 1.5 / 13020).toFixed(1)} s at 13 kHz)`);
+  const long = Z.encode(Float32Array.from({ length: 44100 * 8 }, (_, i) => Math.sin(i * 0.01) * 0.7), 44100, { rate: 13020 });
+  const sl = await Z.upload(link, d, { name: "LONG13", y: long, rate: 13020 });
+  let w = (await raw("WAVES")) + " ";
+  check(d.slots[sl].off >= ZK[0] && d.slots[sl].off < ZK[1] && new RegExp(` ${d.slots[sl].off} ${long.length} 13020 LONG13 `).test(w),
+        `8 s at 13 kHz (${long.length} samples): in the sample area, the firmware plays it`);
+  k = await kits();
+  const hit = d.kit.waves.map((x, i) => (x.off < d.slots[sl].off + Z.bytesOf(long.length) && x.off + Z.bytesOf(x.n) > d.slots[sl].off ? i : -1)).filter((i) => i >= 0);
+  check(hit.length > 0 && hit.every((i) => k[i][0] === 2) && k.every(([st], i) => hit.includes(i) || st === 1), `the factory waves under it are gone (${hit.length}), the others deleted but intact`);
+  check(d.slots[sl].crc === Z.crc32(Z.pack12(long)) && (await Z.readDir(link)).slots[sl].crc === d.slots[sl].crc, "its data CRC in the directory's trailer");
+  // a 2.x editor writes its 496-byte directory (no trailer): nothing deleted any more, the intact waves back
+  {
+    const old = Z.buildDir({ ...d, gen: d.gen + 1 }).subarray(0, 496), c = d.copy ? 0 : 1;
+    await link.erase(0xd8000 + c * 0x1000);
+    await link.write(0xd8000 + c * 0x1000, [...old]);
+    await link.reload();
+    k = await kits();
+    check(k.every(([st, n], i) => (hit.includes(i) ? st === 2 && n === 0 : st === 0 && n === KN)), "a 2.x directory: the intact factory waves play again, those under the sample stay gone");
+    w = (await raw("WAVES")) + " ";
+    check(/ LONG13 /.test(w), "a 2.x directory: the sample in the sample area still plays (no CRC to check)");
+  }
+  // another firmware wrote over the sample: it leaves the directory
+  d = await Z.readDir(link);
+  await Z.deleteKit(link, d, hit);
+  d = await Z.readDir(link);
+  check(d.slots[sl].crc === 0, "(the sample has no CRC since the 2.x directory)");
+  d.slots[sl].crc = Z.crc32(Z.pack12(long));
+  await Z.writeDir(link, d);
+  const at = d.slots[sl].off;
+  await link.erase(at);
+  await link.write(at, Array(64).fill(0x12));
+  await link.reload();
+  d = await Z.readDir(link);
+  w = (await raw("WAVES")) + " ";
+  check(!d.slots[sl] && !/ LONG13 /.test(w), "its bytes changed (another firmware): the firmware drops it from the directory");
+  // restore: an own sample in the way goes, the gone waves are written again, nothing deleted
+  const sl2 = await Z.upload(link, d, { name: "INWAY", y: long, rate: 13020 });
+  check(d.slots[sl2].off < ZK[1], "a sample in the sample area again");
+  e = null;
+  try { await Z.restoreKit(link, d, kitBlob.map((x, i) => (i === 5 ? x ^ 1 : x))); } catch (x) { e = x; }
+  check(e && /not the one/.test(e.message), "restore with another kit: refused before anything is written");
+  check(Z.kitInTheWay(d).includes(sl2), "kitInTheWay: the sample in the sample area");
+  const res = await Z.restoreKit(link, d, kitBlob);
+  k = await kits();
+  check(res.removed === 1 && k.every(([st, n]) => st === 0 && n === KN) && d.kdel === 0 && !d.slots[sl2], `restore: the factory kit back (${res.written} sectors written, 1 sample out of its way)`);
+  check(same(await dump(ZK[0], ZK[1] - ZK[0]), kitArea0), "restore: the sample area byte for byte as the package had it");
 }
 
 dev.stdin.end();

@@ -38,8 +38,12 @@ static volatile uint32_t fm1_ms;
 
 /* ---- flash: read anywhere, erase / program only the update's staging area (saving comes later) */
 /* (the app writes Felucca's store, the update staging and, for the web tools, the free rooms above it:
- * 0xE5000..0xE8FFF and 0xEA000..0xFBFFF; sp_link.c narrows that to zp12's own and sloopDX's banks) */
-#define FL_RANGE_OK(off, n) (FL_STORE_OK(off, n) || FL_IN(off, n, FL_OTA_LO, 0xE9000u) || FL_IN(off, n, 0xEA000u, 0xFC000u))
+ * 0xE5000..0xE8FFF and 0xEA000..0xFBFFF; sp_link.c narrows that to zp12's own and sloopDX's banks.
+ * 27.11.2026: and the sample area with the factory kit, ZK_LO..ZK_HI (sp_layout.h), above the app) */
+#include "sp_layout.h"
+#define FL_RANGE_OK(off, n) (FL_STORE_OK(off, n) || FL_IN(off, n, FL_OTA_LO, 0xE9000u) || FL_IN(off, n, 0xEA000u, 0xFC000u) || \
+                             FL_IN(off, n, ZK_LO, ZK_HI))
+#define FL_PLAIN_LO ZK_LO                      /* the plain XIP window from the sample area on (the kit is not encrypted) */
 #include "fm1_flash.h"
 static uint8_t flash_ok;
 static int st_read(uint32_t off, void *dst, uint32_t n)
@@ -226,15 +230,14 @@ static void zp12_main(void)
 {
     uint32_t i, prev_notes = 0, t_frame = 0, seq_down = 0, seq_used = 0, t_sig = 0, t_change = 0, last_sig = 0, save_later = 0;
     int32_t knob_avg = 512 * 16;
-    for (i = 0; i < KIT_NWAVE; i++) {
-        sp_wave[i].d = KIT_DATA + KIT_WAVE[i].off;
-        sp_wave[i].n = KIT_WAVE[i].n;
-        sp_wave[i].rate = 26040;
+    for (i = 0; i < KIT_NWAVE; i++) {                   /* the factory kit: in the sample area (sp_layout.h), plain */
+        sp_wave[i].d = (const uint8_t *)FL_XIP(ZK_LO + KIT_WAVE[i].off);
+        sp_wave[i].rate = 26040;                        /* (.n: zu_load, when the wave is there) */
     }
     for (i = 0; i < SP_NSOUND; i++)
         sp_sound[i] = KIT_PADS[i];
     sq_init();
-    zu_load();                                          /* the own samples (before the pads that play them) */
+    zu_load();                                          /* the kit and the own samples (before the pads that play them) */
     ui.back = 1;                                        /* pages back after 12 s, unless a save says otherwise */
     if (zs_load())                                      /* what was left: sounds, mix, effects, segments, song */
         zs_saved_sig = zs_sig();
@@ -439,8 +442,8 @@ void fm1_cstart(void)
     if (boot_mode == BOOT_RECOVERY || recovery_key())
         recovery_main();                        /* OCT- at power-on: the USB rescue */
     flash_ok = FL_JEDEC_OK(FL_FAR(fl_jedec_ram)());
-    if (flash_ok)
-        fl_plain_window_init();                 /* flash above 0x93000 reads plain through XIP: the own samples */
+    fl_plain_window_init();                     /* flash from ZK_LO up reads plain through XIP: the factory kit and the own
+                                                 * samples (27.11.2026: always, the kit is there with any chip) */
     ota_boot_cleanup();
     lcd_init();
     lcd_fill(0, 0, 240, 240, C_BLACK);

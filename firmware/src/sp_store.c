@@ -19,13 +19,18 @@ typedef struct { uint32_t magic, ver, gen, len, crc; } zs_head_t;
 static uint8_t zs_buf[ZS_SLOT] __attribute__((section(".pool"), aligned(4)));
 static uint32_t zs_gen, zs_saved_sig;
 
+/* CRC-32 (zlib's), four bits a step (27.11.2026: ~4x the bitwise loop's speed; the samples' data is checked at the
+ * start and at every RELOAD, up to ~1 MB) */
 static uint32_t zs_crc(const uint8_t *p, uint32_t n)
 {
-    uint32_t c = 0xFFFFFFFFu, k;
+    static const uint32_t T[16] = {0x00000000u, 0x1DB71064u, 0x3B6E20C8u, 0x26D930ACu, 0x76DC4190u, 0x6B6B51F4u,
+                                   0x4DB26158u, 0x5005713Cu, 0xEDB88320u, 0xF00F9344u, 0xD6D6A3E8u, 0xCB61B38Cu,
+                                   0x9B64C2B0u, 0x86D3D2D4u, 0xA00AE278u, 0xBDBDF21Cu};
+    uint32_t c = 0xFFFFFFFFu;
     while (n--) {
         c ^= *p++;
-        for (k = 0; k < 8u; k++)
-            c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+        c = (c >> 4) ^ T[c & 15u];
+        c = (c >> 4) ^ T[c & 15u];
     }
     return ~c;
 }
@@ -157,8 +162,9 @@ static int zs_unpack(const uint8_t *b, uint32_t len, uint32_t ver)
     } else if (st[7] != ZS_KIT_ID)                  /* saved with another factory kit: the pads its new sounds */
         for (i = 0; i < SP_NSOUND; i++)
             sp_sound[i] = KIT_PADS[i];
-    for (i = 0; i < SP_NSOUND; i++)                 /* (a sound's wave must exist) */
-        if (sp_sound[i].wave >= 64u || !sp_wave[sp_sound[i].wave].n)
+    for (i = 0; i < SP_NSOUND; i++)                 /* (a sound's wave must exist; a factory wave that is not there now,
+                                                     * deleted or gone, is kept: silent, and back with the kit, 27.11.2026) */
+        if (sp_sound[i].wave >= 64u || (sp_sound[i].wave >= KIT_NWAVE && !sp_wave[sp_sound[i].wave].n))
             sp_sound[i].wave = 0xFFu;
     return 0;
 }

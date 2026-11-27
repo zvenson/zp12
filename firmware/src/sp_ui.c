@@ -44,10 +44,12 @@ static const char *const PG_NAME[PG_N] = {"MIX", "WAVE", "SOUND", "TRUNC", "OUT"
 #endif
 #if FELUCCA_UAI
 /* the sampler (sp_sampler.c): its settings and state, here because the pages show them */
-static const uint16_t SMP_RATE[3] = {26040, 27500, 20000};
-static const char *const SMP_RATE_NAME[3] = {"26K", "27K", "20K"};
+/* 27.11.2026: 13K, the half rate: twice the time of 26K in the same room, darker (the band ends at 6.5 kHz) */
+#define SMP_NRATE 4u
+static const uint16_t SMP_RATE[SMP_NRATE] = {26040, 27500, 20000, 13020};
+static const char *const SMP_RATE_NAME[SMP_NRATE] = {"26K", "27K", "20K", "13K"};
 static const char *const SMP_THR_NAME[7] = {"OFF", "-48", "-42", "-36", "-30", "-24", "-18"};
-static const int32_t SMP_LP[3] = {25854, 26443, 22872};   /* its low-pass: 1 - exp(-2 pi 0.42 rate / 44100), Q15 */
+static const int32_t SMP_LP[SMP_NRATE] = {25854, 26443, 22872, 17733};   /* its low-pass: 1 - exp(-2 pi 0.42 rate / 44100), Q15 */
 enum { SM_IDLE, SM_ERASE, SM_WAIT, SM_REC, SM_DONE };
 static struct {
     uint8_t state, rate, thr, mon, slot;         /* rate: SMP_RATE; thr: SMP_THR_NAME; mon 0..127: the input heard */
@@ -148,7 +150,8 @@ static char ui_uname[SP_NUSER][9];
 static uint8_t ui_uflags[SP_NUSER];              /* bit 0: stored for 45->33, bit 1: at double speed (an octave down) */
 static const char *wave_name(uint32_t w)
 {
-    return w < KIT_NWAVE ? KIT_WAVE[w].name : w < KIT_NWAVE + SP_NUSER && sp_wave[w].n ? ui_uname[w - KIT_NWAVE] : "-----";
+    /* (a factory wave deleted in the editor, or gone: "-----" too, 27.11.2026) */
+    return w < KIT_NWAVE ? (sp_wave[w].n ? KIT_WAVE[w].name : "-----") : w < KIT_NWAVE + SP_NUSER && sp_wave[w].n ? ui_uname[w - KIT_NWAVE] : "-----";
 }
 static const char *sound_name(uint32_t k)
 {
@@ -252,7 +255,7 @@ static void page_cols(char lab[4][8], char val[4][12])   /* (val: an own sample'
 #if FELUCCA_UAI
     case PG_SAMPLE: {
         char *q;
-        COL(0, "RATE", cat(val[0], SMP_RATE_NAME[smp.rate % 3u]));
+        COL(0, "RATE", cat(val[0], SMP_RATE_NAME[smp.rate % SMP_NRATE]));
         q = num(val[1], smp.len10 / 10u, smp.len10 >= 100u ? 2u : 1u, 0);
         *q++ = '.';
         q = num(q, smp.len10 % 10u, 1, 0);
@@ -383,7 +386,7 @@ static void draw_lcd(void)                      /* the LCD: big the state, below
         } else if (smp.state == SM_WAIT) {
             cat(big, "WAIT INPUT");
         } else if (smp.state == SM_REC || smp.state == SM_DONE) {
-            uint32_t t10 = smp.n * 10u / SMP_RATE[smp.rate % 3u];
+            uint32_t t10 = smp.n * 10u / SMP_RATE[smp.rate % SMP_NRATE];
             p = cat(big, "REC ");
             p = num(p, (int32_t)(t10 / 10u), t10 >= 100u ? 2u : 1u, 0);
             *p++ = '.';
@@ -950,10 +953,10 @@ static void knob(uint32_t n, int32_t d)
     case PG_SAMPLE:
         if (n == 3u) { smp.mon = (uint8_t)sp_clamp(smp.mon + dd, 0, 127); break; }
         if (smp.state != SM_IDLE) break;         /* (not while a take runs) */
-        if (n == 0u) smp.rate = (uint8_t)sp_clamp(smp.rate + one, 0, 2);
+        if (n == 0u) smp.rate = (uint8_t)sp_clamp(smp.rate + one, 0, (int32_t)SMP_NRATE - 1);
         if (n == 2u) smp.thr = (uint8_t)sp_clamp(smp.thr + one, 0, 6);
         if (n <= 1u) {                           /* TIME: up to what the largest free run holds at this rate */
-            int32_t mx = (int32_t)(smp_room_samples() * 10u / SMP_RATE[smp.rate % 3u]);
+            int32_t mx = (int32_t)(smp_room_samples() * 10u / SMP_RATE[smp.rate % SMP_NRATE]);
             if (mx < 1) mx = 1;
             if (n == 1u) smp.len10 = (uint16_t)sp_clamp(smp.len10 + dd, 1, mx);
             else if (smp.len10 > mx) smp.len10 = (uint16_t)mx;

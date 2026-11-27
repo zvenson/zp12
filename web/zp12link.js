@@ -4,9 +4,11 @@
 // Used by web/backup.html in the browser and by tests/zp12_link_test.mjs in node.
 "use strict";
 (function (root) {
-  const CMD = { HELLO: 1, READ: 2, ERASE: 3, WRITE: 4, HOLD: 5, REBOOT: 6, RELOAD: 7, ASSIGN: 8, PADS: 9 };
+  const CMD = { HELLO: 1, READ: 2, ERASE: 3, WRITE: 4, HOLD: 5, REBOOT: 6, RELOAD: 7, ASSIGN: 8, PADS: 9, KIT: 10 };
   const SECT = 4096, CHUNK = 512;
-  // the parts of a backup: zp12's store and sample rooms; sloopDX's 8 DX7 user banks, the bank in use, MY KIT
+  // the parts of a backup: zp12's store and sample rooms; sloopDX's 8 DX7 user banks, the bank in use, MY KIT.
+  // 27.11.2026: zp12 3.0 (protocol 6) also its sample area with the factory kit (where own samples may lie now): its
+  // range comes from the FM-1 (KIT), see rangesOf
   const PARTS = {
     zp12: [[0xC4000, 0xDC000], [0xE5000, 0xE9000], [0xEA000, 0xFC000]],
     banks: [[0xA0000, 0xC4000]],
@@ -99,6 +101,15 @@
     }
     async reload() { const r = await this.request(CMD.RELOAD); return r.data[0]; }
     // the 32 pads' waves (255: none) and the kit's names (the own ones are in the directory)
+    // protocol 6 (27.11.2026): the sample area [lo, hi) and the factory waves in it: {lo, hi, waves: [{off, n, crc,
+    // state: 0 there, 1 deleted (its bytes intact), 2 gone}]}; null from older firmware
+    async kit() {
+      if (!(this.info?.proto >= 6)) return null;
+      const r = await this.request(CMD.KIT), d = r.data, u32 = (o) => (d[o] | d[o + 1] << 8 | d[o + 2] << 16 | d[o + 3] << 24) >>> 0;
+      const k = { lo: u32(0), hi: u32(4), waves: [] };
+      for (let i = 0, o = 9; i < d[8] && o + 13 <= d.length; i++, o += 13) k.waves.push({ off: u32(o), n: u32(o + 4), crc: u32(o + 8), state: d[o + 12] });
+      return k;
+    }
     async pads() {
       const r = await this.request(CMD.PADS), d = r.data, names = [];
       let s = "";
@@ -128,10 +139,10 @@
     return s;
   }
   const blank = (s) => s.every((b) => b === 0xff);
-  function sectorsOf(parts) {
-    const r = [];
-    for (const p of parts) for (const [lo, hi] of PARTS[p]) for (let a = lo; a < hi; a += SECT) r.push([a, p]);
-    return r;
+  // the ranges of the parts on this FM-1: [lo, hi, part]; zp12's sample area too when the firmware has one (6)
+  async function rangesOf(link, parts) {
+    const k = parts.includes("zp12") ? await link.kit() : null;
+    return parts.flatMap((p) => [...(p === "zp12" && k ? [[k.lo, k.hi]] : []), ...PARTS[p]].map(([lo, hi]) => [lo, hi, p]));
   }
 
   function crc32(u8) {
@@ -144,13 +155,14 @@
   async function backup(link, parts, progress = () => {}) {
     const info = await link.hello();
     await link.hold();
-    const list = sectorsOf(parts), keep = [];
+    const rs = await rangesOf(link, parts), list = [], keep = [];
+    for (const [lo, hi] of rs) for (let a = lo; a < hi; a += SECT) list.push(a);
     for (let i = 0; i < list.length; i++) {
-      const s = await readSector(link, list[i][0]);
-      if (!blank(s)) keep.push([list[i][0], s]);
+      const s = await readSector(link, list[i]);
+      if (!blank(s)) keep.push([list[i], s]);
       progress(i + 1, list.length);
     }
-    const ranges = parts.flatMap((p) => PARTS[p].map(([lo, hi]) => [lo, hi, p === "banks" ? 1 : 0]));
+    const ranges = rs.map(([lo, hi, p]) => [lo, hi, p === "banks" ? 1 : 0]);
     const size = 8 + 16 + 4 + ranges.length * 12 + 4 + keep.length * (4 + SECT) + 4;
     const f = new Uint8Array(size), v = new DataView(f.buffer);
     let o = 0;
@@ -189,8 +201,11 @@
     const b = readBackup(f);
     await link.hello();
     await link.hold();
-    const list = [];
-    for (const [lo, hi, p] of b.ranges) if (parts.includes(p)) for (let a = lo; a < hi; a += SECT) list.push(a);
+    const k = await link.kit(), list = [];          // (a backup's sample area only where this firmware has the same one)
+    for (const [lo, hi, p] of b.ranges) {
+      if (!parts.includes(p) || (lo < 0x93000 && !(k && k.lo === lo && k.hi === hi))) continue;
+      for (let a = lo; a < hi; a += SECT) list.push(a);
+    }
     for (let i = 0; i < list.length; i++) {
       const a = list[i], want = b.sectors.get(a), have = await readSector(link, a);
       if (want ? !have.every((x, k) => x === want[k]) : !blank(have)) {
@@ -204,64 +219,87 @@
   }
 
   // ---- own samples (firmware/src/sp_samples.c): a directory of 24 slots at 0xD8000 / 0xD9000 (the newer good
-  // copy counts), the samples packed 12 bit in whole sectors of the free rooms (or sloopDX's bank room, if wanted)
-  const DIR = [0xd8000, 0xd9000], NSLOT = 24, DIRLEN = 16 + NSLOT * 20, MAGIC_DIR = 0x4d53505a;
+  // copy counts), the samples packed 12 bit in whole sectors of the free rooms (or sloopDX's bank room, if wanted).
+  // 27.11.2026 (zp12 3.0, protocol 6): also in the sample area with the factory kit, where a factory sample deleted
+  // left room (d.kit, from the FM-1's KIT); after the 2.x directory (496 bytes) a trailer: magic "ZPK1", the factory
+  // waves deleted (bit k), each slot's data CRC-32 (0: not known), a CRC-32 of the slots and the trailer
+  const DIR = [0xd8000, 0xd9000], NSLOT = 24, DIRLEN = 16 + NSLOT * 20, MAGIC_DIR = 0x4d53505a, MAGIC_TRAIL = 0x314b505a;
+  const DIRLEN3 = DIRLEN + 8 + NSLOT * 4 + 4;
   const ROOMS = [[0xda000, 0xdc000], [0xe5000, 0xe9000], [0xea000, 0xfc000]], BANKROOM = [0xa0000, 0xc4000];
-  const RATES = [26040, 27500];
+  const RATES = [26040, 27500, 13020];             // (13020: the half rate, twice the time, darker: zp12 3.0's own; 2.x plays it too)
   const bytesOf = (n) => Math.floor((n + 1) / 2) * 3;
-  const emptyDir = () => ({ gen: 0, flags: 0, copy: -1, slots: Array.from({ length: NSLOT }, () => null) });
+  const emptyDir = () => ({ gen: 0, flags: 0, kdel: 0, copy: -1, kit: null, slots: Array.from({ length: NSLOT }, () => null) });
 
   function parseDir(u8) {
     const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     if (u8.length < DIRLEN || v.getUint32(0, true) !== MAGIC_DIR || crc32(u8.subarray(16, DIRLEN)) !== v.getUint32(12, true)) return null;
-    const d = { gen: v.getUint32(4, true), flags: v.getUint32(8, true), slots: [] };
+    const t = u8.length >= DIRLEN3 && v.getUint32(DIRLEN, true) === MAGIC_TRAIL && crc32(u8.subarray(16, DIRLEN3 - 4)) === v.getUint32(DIRLEN3 - 4, true);
+    const d = { gen: v.getUint32(4, true), flags: v.getUint32(8, true), kdel: t ? v.getUint32(DIRLEN + 4, true) : 0, slots: [] };
     for (let i = 0; i < NSLOT; i++) {
       const o = 16 + i * 20, off = v.getUint32(o, true);
       const name = String.fromCharCode(...u8.subarray(o + 12, o + 20)).replace(/\0.*$/, "");
-      d.slots.push(off ? { off, n: v.getUint32(o + 4, true), rate: v.getUint16(o + 8, true), flags: u8[o + 10], name } : null);
+      d.slots.push(off ? { off, n: v.getUint32(o + 4, true), rate: v.getUint16(o + 8, true), flags: u8[o + 10], name,
+                           crc: t ? v.getUint32(DIRLEN + 8 + i * 4, true) : 0 } : null);
     }
     return d;
   }
   function buildDir(d) {
-    const u8 = new Uint8Array(DIRLEN), v = new DataView(u8.buffer);
+    const u8 = new Uint8Array(DIRLEN3), v = new DataView(u8.buffer);
     v.setUint32(0, MAGIC_DIR, true); v.setUint32(4, d.gen >>> 0, true); v.setUint32(8, d.flags >>> 0, true);
     d.slots.forEach((s, i) => {
       if (!s) return;
       const o = 16 + i * 20;
       v.setUint32(o, s.off, true); v.setUint32(o + 4, s.n, true); v.setUint16(o + 8, s.rate, true); u8[o + 10] = s.flags & 255;
       for (let k = 0; k < 8 && k < s.name.length; k++) u8[o + 12 + k] = s.name.charCodeAt(k);
+      v.setUint32(DIRLEN + 8 + i * 4, (s.crc || 0) >>> 0, true);
     });
     v.setUint32(12, crc32(u8.subarray(16, DIRLEN)), true);
+    v.setUint32(DIRLEN, MAGIC_TRAIL, true); v.setUint32(DIRLEN + 4, (d.kdel || 0) >>> 0, true);
+    v.setUint32(DIRLEN3 - 4, crc32(u8.subarray(16, DIRLEN3 - 4)), true);
+    return u8;
+  }
+  async function readMany(link, a, n) {            // n bytes from a, CHUNK at a time
+    const u8 = new Uint8Array(n);
+    for (let o = 0; o < n; o += CHUNK) u8.set(await link.read(a + o, Math.min(CHUNK, n - o)), o);
     return u8;
   }
   async function readDir(link) {
     let best = emptyDir();
     for (let c = 0; c < 2; c++) {
-      const d = parseDir(Uint8Array.from(await link.read(DIR[c], DIRLEN)));
+      const d = parseDir(await readMany(link, DIR[c], DIRLEN3));
       if (d && (best.copy < 0 || d.gen > best.gen)) { d.copy = c; best = d; }
     }
+    best.kit = await link.kit();
     return best;
   }
   // the directory into the older copy (the newer one stays good until this one is), then the FM-1 reads it again
+  // (and its factory waves' state with it)
   async function writeDir(link, d) {
-    const c = d.copy === 0 ? 1 : 0;
+    const c = d.copy === 0 ? 1 : 0, u8 = buildDirNext(d);
+    await link.erase(DIR[c]);
+    for (let o = 0; o < u8.length; o += CHUNK) await link.write(DIR[c] + o, [...u8.subarray(o, o + CHUNK)]);
+    d.copy = c;
+    const n = await link.reload();
+    d.kit = await link.kit();
+    return n;
+  }
+  function buildDirNext(d) {
     d.gen = (d.gen + 1) >>> 0;
     d.flags = d.slots.some((s) => s && s.off >= BANKROOM[0] && s.off < BANKROOM[1]) ? 1 : 0;
-    await link.erase(DIR[c]);
-    await link.write(DIR[c], [...buildDir(d)]);
-    d.copy = c;
-    return link.reload();
+    return buildDir(d);
   }
+  // the sectors taken: the own samples', and the factory waves' that are there
   function used(d) {
-    const u = new Set();
-    for (const s of d.slots) if (s) for (let a = s.off; a < s.off + bytesOf(s.n); a += SECT) u.add(a - (a % SECT));
+    const u = new Set(), mark = (off, n) => { for (let a = off - (off % SECT); a < off + bytesOf(n); a += SECT) u.add(a); };
+    for (const s of d.slots) if (s) mark(s.off, s.n);
+    if (d.kit) for (const w of d.kit.waves) if (!w.state) mark(w.off, w.n);
     return u;
   }
-  function rooms(banks) { return banks ? [...ROOMS, BANKROOM] : ROOMS; }
+  function rooms(banks, d) { return [...(d && d.kit ? [[d.kit.lo, d.kit.hi]] : []), ...ROOMS, ...(banks ? [BANKROOM] : [])]; }
   // the free runs of whole sectors: [{at, sectors}]
   function freeRuns(d, banks) {
     const u = used(d), r = [];
-    for (const [lo, hi] of rooms(banks)) {
+    for (const [lo, hi] of rooms(banks, d)) {
       let at = -1;
       for (let a = lo; a <= hi; a += SECT) {
         const free = a < hi && !u.has(a);
@@ -274,7 +312,7 @@
   function room(d, banks) {                       // what is left: bytes in all, the longest sample in samples
     const r = freeRuns(d, banks), big = Math.max(0, ...r.map((x) => x.sectors));
     return { free: r.reduce((s, x) => s + x.sectors, 0) * SECT, longest: Math.floor(big * SECT / 3) * 2,
-             total: rooms(banks).reduce((s, [lo, hi]) => s + hi - lo, 0) };
+             total: rooms(banks, d).reduce((s, [lo, hi]) => s + hi - lo, 0) };
   }
   function alloc(d, bytes, banks) {               // the smallest free run it fits in
     const need = Math.ceil(bytes / SECT), fit = freeRuns(d, banks).filter((x) => x.sectors >= need).sort((a, b) => a.sectors - b.sectors);
@@ -370,16 +408,57 @@
         progress(++done, steps);
       }
     }
-    d.slots[slot] = { off: at, n: s.y.length, rate: s.rate || RATES[0], flags: (s.slow ? 1 : 0) | (s.oct ? 2 : 0), name: cleanName(s.name) };
+    d.slots[slot] = { off: at, n: s.y.length, rate: s.rate || RATES[0], flags: (s.slow ? 1 : 0) | (s.oct ? 2 : 0), name: cleanName(s.name), crc: crc32(bytes) };
     await writeDir(link, d);
     return slot;
   }
   async function remove(link, d, slot) { d.slots[slot] = null; await writeDir(link, d); }
   async function rename(link, d, slot, name) { d.slots[slot].name = cleanName(name); await writeDir(link, d); }
   async function fetchSample(link, s) {           // its 12-bit values back from the FM-1 (to listen to, to save)
-    const n = bytesOf(s.n), u8 = new Uint8Array(n);
-    for (let o = 0; o < n; o += CHUNK) u8.set(await link.read(s.off + o, Math.min(CHUNK, n - o)), o);
-    return unpack12(u8, s.n);
+    return unpack12(await readMany(link, s.off, bytesOf(s.n)), s.n);
+  }
+
+  // ---- the factory kit in the sample area (protocol 6, 27.11.2026). Deleting a factory sample only marks it (the
+  // directory's kdel): its sectors are free for own samples from then on, its bytes stay until one is written there.
+  // Its pads keep it and are silent until it is back.
+  async function deleteKit(link, d, waves) {
+    if (!d.kit) throw new Error("this firmware keeps its factory kit inside: zp12 3.0 or newer can delete factory samples");
+    for (const k of waves) d.kdel = (d.kdel | (1 << k)) >>> 0;
+    await writeDir(link, d);
+  }
+  // the factory kit back as a whole: the own samples in its way (in a sector a factory wave needs) leave the
+  // directory first, then the waves that are gone are written again from blob (the build's zp12_kit.bin, the same
+  // kit as the firmware's: each wave's CRC is checked before anything is written), then nothing is deleted any more.
+  function kitInTheWay(d) {
+    if (!d.kit) return [];
+    const need = new Set();
+    for (const w of d.kit.waves) for (let a = w.off - (w.off % SECT); a < w.off + bytesOf(w.n); a += SECT) need.add(a);
+    return d.slots.map((s, i) => (s && [...used({ slots: [s] })].some((a) => need.has(a)) ? i : -1)).filter((i) => i >= 0);
+  }
+  async function restoreKit(link, d, blob, progress = () => {}) {
+    const k = d.kit;
+    if (!k) throw new Error("this firmware keeps its factory kit inside: nothing to restore");
+    for (const w of k.waves) {
+      const at = w.off - k.lo;
+      if (at < 0 || at + bytesOf(w.n) > blob.length || crc32(blob.subarray(at, at + bytesOf(w.n))) !== w.crc)
+        throw new Error("this page's factory kit is not the one of the firmware on the FM-1: update the firmware (or reload this page)");
+    }
+    await link.hold();
+    const way = kitInTheWay(d);
+    if (way.length) { way.forEach((i) => { d.slots[i] = null; }); await writeDir(link, d); }
+    const gone = new Set();                         // the sectors of the waves that are gone (deleted ones are intact)
+    for (const w of d.kit.waves) if (w.state === 2) for (let a = w.off - (w.off % SECT); a < w.off + bytesOf(w.n); a += SECT) gone.add(a);
+    const list = [...gone].sort((a, b) => a - b);
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i], part = new Uint8Array(SECT).fill(0xff), from = a - k.lo;
+      part.set(blob.subarray(Math.max(0, from), Math.min(blob.length, from + SECT)), Math.max(0, -from));
+      await link.erase(a);
+      for (let o = 0; o < SECT; o += CHUNK) if (!part.subarray(o, o + CHUNK).every((b) => b === 0xff)) await link.write(a + o, [...part.subarray(o, o + CHUNK)]);
+      progress(i + 1, list.length);
+    }
+    d.kdel = 0;
+    await writeDir(link, d);
+    return { removed: way.length, written: list.length };
   }
   function cleanName(n) { return String(n || "").toUpperCase().replace(/[^ -~]/g, "").trim().slice(0, 8) || "SAMPLE"; }
   function wav(y, rate) {                          // 16-bit mono WAV of 12-bit values
@@ -480,7 +559,7 @@
   // where samples of these lengths (12-bit values) would go, as upload() places them one after the other:
   // [at...] or null when one does not fit (or the places run out)
   function plan(d, lens, banks) {
-    const t = { slots: d.slots.slice() };
+    const t = { slots: d.slots.slice(), kit: d.kit };
     const out = [];
     for (const n of lens) {
       const slot = t.slots.findIndex((x) => !x), at = slot < 0 ? -1 : alloc(t, bytesOf(n), banks);
@@ -531,7 +610,7 @@
     const slots = [], was = d.slots.slice();
     list.forEach((s, j) => {
       const slot = d.slots.findIndex((x) => !x);
-      d.slots[slot] = { off: at[j], n: s.y.length, rate: s.rate || RATES[0], flags: (s.slow ? 1 : 0) | (s.oct ? 2 : 0), name: cleanName(s.name) };
+      d.slots[slot] = { off: at[j], n: s.y.length, rate: s.rate || RATES[0], flags: (s.slow ? 1 : 0) | (s.oct ? 2 : 0), name: cleanName(s.name), crc: crc32(parts[j]) };
       slots.push(slot);
     });
     try { await writeDir(link, d); } catch (e) { d.slots = was; throw e; }
@@ -548,6 +627,7 @@
   const playSecs = (n, rate, flags) => n / ((flags & 1 ? rate * 33 / 45 : rate) * (flags & 2 ? 0.5 : 1));   // as the FM-1 plays it
   const api = { CMD, PARTS, SECT, speedOf, playSecs, Link, pack7, unpack7, frame, parse, crc32, backup, readBackup, restore,
                 NSLOT, ROOMS, BANKROOM, RATES, readDir, writeDir, parseDir, buildDir, room, alloc, resample12, encode, pack12,
+                deleteKit, kitInTheWay, restoreKit, rangesOf,
                 unpack12, zoh, upload, remove, rename, fetchSample, cleanName, wav, bytesOf,
                 CHOP, chopNovelty, chopHits, chopSnap, chopGrid, chopEqual, chopBpm, chopList, encLen, plan, chopFit, uploadMany,
                 chanOf, filterOf };

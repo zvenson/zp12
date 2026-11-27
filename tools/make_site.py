@@ -4,7 +4,8 @@
   index.html            web/landing.html (/*VER*/ the version)
   install/              the installer (tools/make_installer.py: sloopDX's tested update path) and the package
   backup/               web/backup.html + web/zp12link.js (the backup tool)
-  editor/               web/editor.html (the sample editor; it loads ../backup/zp12link.js)
+  editor/               web/editor.html (the sample editor; it loads ../backup/zp12link.js) + zp12-kit.bin (the factory
+                        kit's waves, build/gen/zp12_kit.bin: what "Restore the factory kit" writes, 3.0)
   zp12-cheat-sheet.pdf, impressum.html, favicon.svg, img/, zp12-beat.mp4; the cheat sheet itself is a section of
   the start page (web/cheatsheet.html's sheet and its scoped style, <!--CHEATSHEET-->), cheatsheet.html only sends
   old links there
@@ -93,6 +94,10 @@ def main(sloopdx, pkg, version, video=None):
     shutil.copy(web / "zp12link.js", docs / "backup" / "zp12link.js")
     (docs / "editor").mkdir(exist_ok=True)
     (docs / "editor" / "index.html").write_text(put_nav((web / "editor.html").read_text(encoding="utf-8"), "Samples"), encoding="utf-8")
+    kit = Path(__file__).resolve().parents[1] / "build" / "gen" / "zp12_kit.bin"   # (3.0: "Restore the factory kit" writes it)
+    if not kit.exists():
+        raise SystemExit(f"{kit}: build first (tools/build.py makes it)")
+    shutil.copy(kit, docs / "editor" / "zp12-kit.bin")
     if (docs / "install" / "favicon.svg").exists():
         (docs / "install" / "favicon.svg").unlink()
     shutil.copytree(web / "img", docs / "img", dirs_exist_ok=True)

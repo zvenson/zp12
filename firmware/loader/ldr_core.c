@@ -11,7 +11,9 @@
  *      package for another key is refused before anything is erased;
  *   3. writes ONLY the app area [0x4000, 0x93000), sector by sector, skipping
  *      sectors that are already equal, and verifies each one; the flash head
- *      (SPL, isd_config) is never written;
+ *      (SPL, isd_config) is never written; zp12 (27.11.2026): nor a sector of
+ *      the sample area [ZK_LO, ZK_HI) (the factory kit's place) that holds an
+ *      own sample (ldr_keep.c);
  *   4. checks the CRC16 the package stores for flash.bin against everything it
  *      was served (the head too, which it never writes; a mismatch: up to two
  *      more passes, rewriting what differs), asks 0xF0000000 ("success"), then
@@ -34,6 +36,8 @@
 #define LDR_REC_HI 0xFC000u                     /* ... and below Felucca's globals */
 
 static int ldr_fread(uint32_t off, void *p, uint32_t n);
+#include "sp_layout.h"
+#include "ldr_keep.c"
 static int ldr_erase(uint32_t off);
 static int ldr_prog(uint32_t off, const void *p, uint32_t n);
 static void ldr_record_clear(void);
@@ -124,6 +128,8 @@ static int ldr_pass(void)
         ldr_records_drop();                              /* be updated again: keep the firmware there is */
         return LDR_EFLASH;
     }
+    if (ldr_keep_scan())                                 /* the own samples in the sample area: kept */
+        return -15;
     /* the head of flash.bin is never written, but it is part of the package's CRC */
     for (s = 0; s < LDR_APP_LO; s += 512u) {
         if (ota_read(fl_off + s, sec, 512))
@@ -136,6 +142,11 @@ static int ldr_pass(void)
             if (ota_read(fl_off + s + k, sec + k, 512))
                 return -7;
         crc = ota_crc16(sec, 0x1000u, crc);
+        if (ldr_kept(s)) {                               /* (an own sample there: as it is) */
+            done += 0x1000u;
+            ldr_progress(done, LDR_APP_HI - LDR_APP_LO);
+            continue;
+        }
         if (ldr_fread(s, cur, 0x1000u))
             return -8;
         if (!ota_memeq(sec, cur, 0x1000u)) {

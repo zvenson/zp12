@@ -19,10 +19,12 @@ static uint32_t smp_r, smp_ph, smp_step, smp_pk_last;
 static int32_t smp_z1, smp_z2, smp_prev, smp_hold;
 static uint8_t smp_has_hold;
 
-/* the rooms a sample may lie in (as sp_samples.c zu_room), [lo, hi) */
-static uint32_t smp_rooms(uint32_t r[4][2])
+/* the rooms a sample may lie in (as sp_samples.c zu_room), [lo, hi); 27.11.2026: first the sample area with the
+ * factory kit (what its deleted waves left free) */
+static uint32_t smp_rooms(uint32_t r[5][2])
 {
     uint32_t n = 0;
+    r[n][0] = ZK_LO; r[n++][1] = ZK_HI;
     if (zu_dir.magic == ZU_MAGIC && (zu_dir.flags & 1u)) { r[n][0] = 0xA0000u; r[n++][1] = 0xC4000u; }
     r[n][0] = 0xDA000u; r[n++][1] = 0xDC000u;
     r[n][0] = 0xE5000u; r[n++][1] = 0xE9000u;
@@ -31,7 +33,7 @@ static uint32_t smp_rooms(uint32_t r[4][2])
 }
 
 static int smp_reuse = -1;                       /* the slot the take replaces (the pad's own sample, on no other pad) */
-static uint32_t smp_slot_bytes(uint32_t i) { return (zu_dir.s[i].n + 1u) / 2u * 3u; }
+static uint32_t smp_slot_bytes(uint32_t i) { return ZU_BYTES(zu_dir.s[i].n); }
 static int smp_slot_used(uint32_t i) { return zu_dir.magic == ZU_MAGIC && zu_dir.s[i].off && zu_dir.s[i].n && (int)i != smp_reuse; }
 
 /* the pad's own sample, if only this pad plays it: a new take may take its place (-1: none) */
@@ -45,29 +47,29 @@ static int smp_replaceable(uint32_t pad)
     return (int)(w - KIT_NWAVE);
 }
 
-/* the largest free run, in whole 4 KiB sectors (an erase must not touch a sample beside it) */
+/* the largest free run, in whole 4 KiB sectors (an erase must not touch a sample beside it): a sector is taken
+ * when a factory wave that plays or an own sample has a byte in it (bit s & 31 of smp_busy[s >> 5]: sector s) */
+static uint32_t smp_busy[8];
+static void smp_mark(uint32_t off, uint32_t bytes)
+{
+    uint32_t a;
+    for (a = off & ~0xFFFu; a < off + bytes && a < 0x100000u; a += 0x1000u)
+        smp_busy[a >> 17] |= 1u << ((a >> 12) & 31u);
+}
 static void smp_find(uint32_t *off, uint32_t *end)
 {
-    uint32_t r[4][2], nr = smp_rooms(r), k, i, j, best = 0;
+    uint32_t r[5][2], nr = smp_rooms(r), k, a, run = 0, best = 0;
+    memset(smp_busy, 0, sizeof smp_busy);
+    for (k = 0; k < KIT_NWAVE; k++)
+        if (!zu_kit[k]) smp_mark(ZK_LO + KIT_WAVE[k].off, ZU_BYTES(KIT_WAVE[k].n));
+    for (k = 0; k < SP_NUSER; k++)
+        if (smp_slot_used(k)) smp_mark(zu_dir.s[k].off, smp_slot_bytes(k));
     *off = *end = 0;
-    for (k = 0; k < nr; k++) {
-        for (j = 0; j <= SP_NUSER; j++) {          /* a run starts at the room's start or after a sample */
-            uint32_t a = j == SP_NUSER ? r[k][0] : zu_dir.s[j].off + smp_slot_bytes(j), b = r[k][1];
-            if (j < SP_NUSER && !smp_slot_used(j)) continue;
-            a = (a + 0xFFFu) & ~0xFFFu;
-            if (a < r[k][0] || a >= r[k][1]) continue;
-            for (i = 0; i < SP_NUSER; i++) {
-                uint32_t s0, s1;
-                if (!smp_slot_used(i)) continue;
-                s0 = zu_dir.s[i].off;
-                s1 = s0 + smp_slot_bytes(i);
-                if (s0 < a && s1 > a) { b = 0; break; }      /* a lies in a sample */
-                if (s0 >= a && s0 < b) b = s0;
-            }
-            b &= ~0xFFFu;
-            if (b > a && b - a > best) { best = b - a; *off = a; *end = b; }
+    for (k = 0; k < nr; k++)
+        for (a = r[k][0], run = 0; a < r[k][1]; a += 0x1000u) {
+            run = (smp_busy[a >> 17] >> ((a >> 12) & 31u)) & 1u ? 0u : run + 0x1000u;
+            if (run > best) { best = run; *off = a + 0x1000u - run; *end = a + 0x1000u; }
         }
-    }
 }
 
 static int smp_free_slot(void)
@@ -99,7 +101,7 @@ static void smp_stop(const char *why)
 /* REC on the SAMPLE page: start (the room erased first), or end the take */
 static void smp_press(void)
 {
-    uint32_t want, rate = SMP_RATE[smp.rate % 3u];
+    uint32_t want, rate = SMP_RATE[smp.rate % SMP_NRATE];
     int slot;
     if (smp.state == SM_REC) { smp.want = smp.n + smp_has_hold; return; }   /* (it ends with what is in hand) */
     if (smp.state != SM_IDLE) { smp_stop("SAMPLE OFF"); return; }
@@ -142,7 +144,7 @@ static void smp_put12(int32_t v)                  /* one 12-bit sample into the 
 
 static void smp_frame(int32_t x)                  /* one input frame (mono, 16 bit) of the take */
 {
-    int32_t a = SMP_LP[smp.rate % 3u];
+    int32_t a = SMP_LP[smp.rate % SMP_NRATE];
     smp_z1 += ((x - smp_z1) * a) >> 15;
     smp_z2 += ((smp_z1 - smp_z2) * a) >> 15;
     while (smp_ph < 65536u && smp.n + smp_has_hold < smp.want) {   /* the outputs between the last frame and this one */
@@ -167,20 +169,16 @@ static void smp_end_take(void)                    /* the take's last pair and pa
     smp.state = SM_DONE;
 }
 
-/* a slot set (z) or emptied (z == 0): the directory's next generation, into its older copy */
-static int smp_dir_put(uint32_t slot, const zu_slot_t *z)
+/* a slot set (z, its data's CRC-32 crc) or emptied (z == 0): the directory's next generation, into its older copy */
+static int smp_dir_put(uint32_t slot, const zu_slot_t *z, uint32_t crc)
 {
     static zu_dir_t d;
-    uint32_t a, took;
     if (zu_dir.magic == ZU_MAGIC) d = zu_dir;
-    else { memset(&d, 0, sizeof d); d.magic = ZU_MAGIC; }
-    d.gen++;
+    else memset(&d, 0, sizeof d);
     if (z) d.s[slot] = *z;
     else memset(&d.s[slot], 0, sizeof d.s[slot]);
-    d.crc = zs_crc((const uint8_t *)d.s, sizeof d.s);
-    a = ZU_DIR0 + (d.gen & 1u) * 0x1000u;
-    if (fl_erase4k_quiet(a, &took)) return -1;
-    return fl_write(a, (const uint8_t *)&d, sizeof d);
+    d.scrc[slot] = z ? crc : 0u;
+    return zu_write(&d);
 }
 
 /* EDIT > WAVE > DELETE: the pad's own sample gone from the directory (its room free again); the pads that played
@@ -197,7 +195,7 @@ static void smp_delete_pad(uint32_t pad)
     p = cat(m, ui_uname[w - KIT_NWAVE]);
     for (k = 0; k < SP_NCH; k++)
         if (sp_ch[k].w == &sp_wave[w]) sp_ch[k].on = 0;
-    if (smp_dir_put(w - KIT_NWAVE, 0)) { ui_say("DIR ERROR"); return; }
+    if (smp_dir_put(w - KIT_NWAVE, 0, 0)) { ui_say("DIR ERROR"); return; }
     zu_load();
     for (k = 0; k < SP_NSOUND; k++)
         if (sp_sound[k].wave == w) sp_sound[k].wave = KIT_PADS[k].wave;
@@ -208,18 +206,14 @@ static void smp_delete_pad(uint32_t pad)
 
 static int smp_dir_write(uint32_t n)              /* the take into the directory (a new generation, the older copy) */
 {
-    static zu_dir_t d;
-    if (zu_dir.magic == ZU_MAGIC) d = zu_dir;
-    else { memset(&d, 0, sizeof d); d.magic = ZU_MAGIC; }
-    d.s[smp.slot].off = smp.off;
-    d.s[smp.slot].n = n;
-    d.s[smp.slot].rate = SMP_RATE[smp.rate % 3u];
-    d.s[smp.slot].flags = 0;
-    d.s[smp.slot].rsv = 0;
-    memset(d.s[smp.slot].name, 0, 8);
-    d.s[smp.slot].name[0] = 'S'; d.s[smp.slot].name[1] = 'M'; d.s[smp.slot].name[2] = 'P';
-    d.s[smp.slot].name[3] = (char)('0' + (smp.slot + 1u) / 10u); d.s[smp.slot].name[4] = (char)('0' + (smp.slot + 1u) % 10u);
-    return smp_dir_put(smp.slot, &d.s[smp.slot]);
+    zu_slot_t z;
+    memset(&z, 0, sizeof z);
+    z.off = smp.off;
+    z.n = n;
+    z.rate = SMP_RATE[smp.rate % SMP_NRATE];
+    z.name[0] = 'S'; z.name[1] = 'M'; z.name[2] = 'P';
+    z.name[3] = (char)('0' + (smp.slot + 1u) / 10u); z.name[4] = (char)('0' + (smp.slot + 1u) % 10u);
+    return smp_dir_put(smp.slot, &z, zs_crc((const uint8_t *)FL_XIP(smp.off), ZU_BYTES(n)));   /* (as written: read back) */
 }
 
 /* main loop: one step of the take (an erase, or up to ~20 ms of input and pages) */
@@ -243,7 +237,7 @@ static void smp_service(void)
         smp_has_hold = 0;
         smp_z1 = smp_z2 = smp_prev = 0;
         smp_ph = 0;
-        smp_step = (44100u << 16) / SMP_RATE[smp.rate % 3u];   /* (fits 32 bits: no 64-bit division here) */
+        smp_step = (44100u << 16) / SMP_RATE[smp.rate % SMP_NRATE];   /* (fits 32 bits: no 64-bit division here) */
         smp_r = uai_w;                            /* (what came in while erasing is gone) */
         smp.state = smp.thr ? SM_WAIT : SM_REC;
         ui.force = 1;
